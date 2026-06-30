@@ -1,0 +1,7 @@
+# Core engines/broker/orchestrator use only the Python standard library.
+# These are needed only for the optional web API (api.py) and tests.
+fastapi>=0.110
+uvicorn>=0.29
+pydantic>=2.6
+httpx>=0.27        # FastAPI TestClient
+pytest>=8.0

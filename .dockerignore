@@ -1,0 +1,13 @@
+**/__pycache__/
+**/*.pyc
+**/.pytest_cache/
+.git/
+.github/
+static-site/
+branding/
+research/
+security/
+specs/
+**/tests/
+**/run_tests.py
+*.md

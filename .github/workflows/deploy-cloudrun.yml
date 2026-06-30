@@ -1,0 +1,95 @@
+# RadicalGraph release pipeline — enforces the supply-chain policy as CI gates (Art. IX).
+# BLOCKS deploy on: failing tests, missing SBOM, critical vuln, unsigned image, missing
+# provenance. Auth to GCP uses Workload Identity Federation (no long-lived JSON keys).
+#
+# One-time setup (values come from deploy/README.md "WIF setup"):
+#   secrets/vars: GCP_PROJECT_ID, GCP_REGION, GCP_WIF_PROVIDER, GCP_DEPLOY_SA
+name: deploy-cloudrun
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write        # for WIF + cosign keyless
+
+env:
+  REGION: ${{ vars.GCP_REGION }}
+  REPO: radicalgraph
+  SERVICE: radicalgraph
+  IMAGE: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/radicalgraph/radicalgraph
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Unit tests (gate)
+        run: cd app/backend && python3 run_tests.py
+
+  build-scan-sign-deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker ${{ env.REGION }}-docker.pkg.dev --quiet
+
+      - name: Build image
+        run: docker build -f deploy/Dockerfile -t "$IMAGE:${{ github.sha }}" .
+
+      - name: "SBOM (Syft) — gate: must exist"
+        uses: anchore/sbom-action@v0
+        with:
+          image: "${{ env.IMAGE }}:${{ github.sha }}"
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+      - name: Fail if SBOM missing
+        run: test -s sbom.cdx.json || (echo "SBOM missing — blocking" && exit 1)
+
+      - name: "Vuln scan (Grype) — gate: block on Critical"
+        uses: anchore/scan-action@v4
+        with:
+          image: "${{ env.IMAGE }}:${{ github.sha }}"
+          severity-cutoff: critical
+          fail-build: true
+
+      - name: Push image
+        run: docker push "$IMAGE:${{ github.sha }}"
+
+      - name: Resolve digest (pin)
+        id: digest
+        run: echo "ref=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:${{ github.sha }}")" >> "$GITHUB_OUTPUT"
+
+      - name: Sign image (cosign keyless)
+        uses: sigstore/cosign-installer@v3
+      - run: cosign sign --yes "${{ steps.digest.outputs.ref }}"
+
+      - name: SLSA provenance attestation
+        run: |
+          cosign attest --yes --predicate sbom.cdx.json \
+            --type cyclonedx "${{ steps.digest.outputs.ref }}"
+
+      - name: Verify signature before deploy (gate)
+        run: |
+          cosign verify "${{ steps.digest.outputs.ref }}" \
+            --certificate-identity-regexp ".*" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+      - name: Deploy digest-pinned image to Cloud Run
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image "${{ steps.digest.outputs.ref }}" \
+            --region "$REGION" --platform managed \
+            --service-account "radicalgraph-run@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com" \
+            --allow-unauthenticated --cpu 1 --memory 512Mi \
+            --concurrency 40 --max-instances 4

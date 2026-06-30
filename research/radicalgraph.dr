@@ -1,0 +1,82 @@
+# RadicalGraph — Deep Research Topics (.dr)
+
+# >>> HANDOFF NOTICE <<<
+# These are deep-research topics flagged for YOUR external research resources.
+# I (the assistant) have NOT run these — they are intentionally left for you to execute
+# elsewhere. Each item lists what to find and why it matters to the spec/plan.
+# Format: .dr = deep-research handoff. Feed results back to close clarify.md + analyze.md gaps.
+
+project: RadicalGraph
+tagline: Explore the radicals
+date: 2026-06-27
+status: OPEN — awaiting external deep research
+
+---
+
+## DR-01  Trademark & domain clearance for "RadicalGraph"  [priority: HIGH]
+why: Branding decision is committed pending formal clearance (see branding/name-collision-review.md).
+find:
+  - USPTO TESS + EUIPO eSearch knockout in Nice classes 9 & 42.
+  - Clear phonetic neighbor "RADiCAL" (3D animation/mocap) and "Radical Software".
+  - Domain availability: radicalgraph .com / .ai / .app; matching social handles.
+output-needed: go / no-go on the name; if no-go, evaluate backups (Radii, Ramify, Plumbline, Noema, Anchora).
+
+## DR-02  Competitive & prior-art landscape  [priority: HIGH]
+why: Validate differentiation vs "generic mind-map" and "AI idea generator" non-goals.
+find:
+  - Tools doing prompt→research→graph or evidence-graph exploration (e.g., Elicit, Consensus, Perplexity, scite, research-graph tools, mind-map+AI apps).
+  - Which already do sourced/confidence-scored edges; pricing; gaps RadicalGraph can own.
+output-needed: positioning matrix + 3–5 defensible wedges.
+
+## DR-03  Prompt-injection defenses for retrieved content (SOTA)  [priority: HIGH]
+why: Constitution Art. VII–VIII; FR-032; plan injection classifier.
+find:
+  - Current best practices: spotlighting/data-marking, classifier approaches, dual-LLM/quarantine patterns, benchmark suites.
+  - Failure rates and known bypasses as of 2026.
+output-needed: a recommended defense stack + eval benchmark to adopt.
+
+## DR-04  Source-quality scoring & allow-list policy  [priority: MED]  (resolves clarify Q9)
+why: Edge trust depends on graded sources; Art. VIII rate/domain limits.
+find:
+  - Domain-authority / credibility scoring methods usable programmatically.
+  - Claim-classification (fact/interpretation/analogy/hypothesis) techniques + datasets.
+output-needed: scoring model choice + default allow/deny policy.
+
+## DR-05  "Non-generic possibility" measurement  [priority: MED]  (resolves clarify Q8, finding A1)
+why: SC-002 not testable without an operational metric.
+find:
+  - Embedding-distinctness thresholds; novelty/diversity metrics for idea sets.
+  - Human-rubric designs for "meaningful vs generic" rating.
+output-needed: concrete metric + threshold + rubric to wire into T027/T081.
+
+## DR-06  Confidence-score semantics  [priority: MED]  (resolves clarify Q7, finding A2)
+why: SC-003 + edge UI depend on a defined score.
+find:
+  - Approaches to blended source-strength + corroboration + model-plausibility scores; calibration methods.
+output-needed: scoring formula + display semantics.
+
+## DR-07  Supply-chain toolchain specifics  [priority: MED]  (Art. IX)
+why: Phase 5 release gate.
+find:
+  - Current Syft/Grype vs Trivy tradeoffs; cosign keyless (Fulcio/Rekor) vs keyed; SLSA level achievable in chosen CI.
+  - Approved hardened base images (distroless vs Wolfi/Chainguard) and digest-pinning workflow.
+output-needed: concrete CI gate implementation plan.
+
+## DR-08  WORM audit storage options  [priority: LOW]  (resolves clarify Q10, Art. X)
+find: Object-lock/immutable storage options on target platform; retention defaults; cost.
+output-needed: storage choice + retention period.
+
+## DR-09  Deployment platform & least-privilege identity  [priority: LOW]  (resolves clarify Q5, Q6)
+find: Managed container platform comparison (Cloud Run/ECS/Fly/Render) for per-service identity + signed-image admission; session-local vs auth tradeoffs for MVP.
+output-needed: platform decision + MVP auth posture.
+
+## DR-10  Initial target-domain corpus  [priority: HIGH]  (resolves clarify Q1, Q2)
+why: MVP research quality is tuned to one domain first.
+find: For the chosen domain (default: AI security) — high-trust source list, key taxonomies/ontologies, common research questions, evaluation prompts.
+output-needed: curated source allow-list + 10 evaluation prompts for SC-002/006.
+
+---
+
+# NEXT STEP
+# Run DR-01, DR-02, DR-03, DR-10 first (highest leverage). Return findings and I will fold
+# them into clarify.md (resolution log) and analyze.md, then clear the pre-implementation gate.

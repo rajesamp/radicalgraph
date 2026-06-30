@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RadicalGraph — Explore the radicals</title>
+<style>
+  :root{--bg:#0b0e1a;--panel:#141a2e;--panel2:#1b2238;--line:#2a3252;--ink:#e8ecf7;
+    --muted:#8b96b8;--accent:#6ea8fe;--near:#39d6c4;--mid:#f6c453;--radical:#ff6b9d;--hyp:#b98bff;--review:#ff9f43;}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    background:radial-gradient(1200px 700px at 30% -10%,#16203f,var(--bg) 60%);color:var(--ink);height:100vh;overflow:hidden}
+  header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+  header h1{font-size:17px;margin:0}.tag{color:var(--radical);font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
+  .grid{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:1fr 150px;height:calc(100vh - 50px)}
+  .left{grid-row:1/3;border-right:1px solid var(--line);padding:14px;overflow-y:auto}
+  .center{position:relative;overflow:hidden}
+  .right{grid-row:1/3;border-left:1px solid var(--line);padding:14px;overflow-y:auto}
+  .tray{grid-column:2;border-top:1px solid var(--line);padding:10px 14px;overflow:auto}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:14px 0 7px}
+  textarea,input{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);
+    border-radius:9px;padding:9px;font-size:13px;font-family:inherit;outline:none}
+  textarea:focus,input:focus{border-color:var(--accent)}
+  button{cursor:pointer;border:none;border-radius:9px;font-weight:600;font-size:12px;padding:9px 13px;
+    background:var(--accent);color:#08101f;margin-top:8px}
+  button.ghost{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+  button:disabled{opacity:.4;cursor:not-allowed}
+  .kw{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .kw span{font-size:12px;background:#21305a;color:#bcd0ff;padding:3px 8px;border-radius:6px;font-weight:600}
+  .intent{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;font-size:13px;line-height:1.5}
+  svg{width:100%;height:100%}
+  .nodeLabel{font-size:10px;fill:var(--ink);pointer-events:none}
+  .centerLabel{font-size:11px;font-weight:700;fill:#fff;pointer-events:none}
+  .node{cursor:pointer}
+  .empty{color:var(--muted);font-size:12px;line-height:1.6}
+  .lbl{font-size:14px;font-weight:700;margin-bottom:4px}
+  .meta{font-size:12px;color:var(--muted);margin:5px 0}.meta b{color:var(--ink)}
+  .pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:20px;font-weight:700}
+  .bar{height:6px;border-radius:4px;background:var(--panel2);margin:4px 0 8px;overflow:hidden}.bar i{display:block;height:100%}
+  .legend{position:absolute;bottom:8px;left:12px;font-size:10px;color:var(--muted);background:rgba(20,26,46,.7);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
+  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+  .trayitem{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:4px;font-size:12px}
+  pre{white-space:pre-wrap;font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:120px;overflow:auto}
+  .examples span{font-size:11px;color:var(--muted);cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:4px 9px;display:inline-block;margin:3px 3px 0 0}
+  .examples span:hover{color:var(--ink);border-color:var(--accent)}
+</style>
+</head>
+<body>
+<header><h1>RadicalGraph</h1><span class="tag">Explore the radicals</span>
+  <span id="status" class="meta" style="margin-left:auto"></span></header>
+<div class="grid">
+  <div class="left">
+    <h2>Prompt</h2>
+    <textarea id="prompt" rows="3" placeholder="e.g. How can AI agents improve cloud security?"></textarea>
+    <div class="examples" id="examples"></div>
+    <button id="btnAnalyze" onclick="analyze()">Analyze ▸</button>
+    <div id="intentBox" style="display:none">
+      <h2>Anchored intent</h2>
+      <div class="intent" id="intent"></div>
+      <div class="kw" id="kw"></div>
+      <div id="clarify" class="meta"></div>
+      <button onclick="approveExpand()">Approve &amp; expand graph ▸</button>
+    </div>
+    <h2>Research controls</h2>
+    <div class="meta">Domain: AI security · Sources: seeded corpus (offline) · Depth: standard</div>
+    <h2>Exploration</h2>
+    <button class="ghost" id="btnUndo" onclick="doUndo()" disabled>↶ Undo</button>
+    <button class="ghost" id="btnSave" onclick="downloadSnapshot()" disabled>⬇ Save project (JSON)</button>
+  </div>
+
+  <div class="center">
+    <svg id="svg" viewBox="0 0 760 560" preserveAspectRatio="xMidYMid meet"></svg>
+    <div class="legend">
+      <div><span class="dot" style="background:var(--near)"></span>Adjacent (ring 1)</div>
+      <div><span class="dot" style="background:var(--radical)"></span>Radical (ring 2)</div>
+      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis (unsourced)</div>
+      <div><span class="dot" style="background:var(--review)"></span>Needs review (conflict/low-trust)</div>
+    </div>
+  </div>
+
+  <div class="right">
+    <h2>Evidence &amp; rationale</h2>
+    <div id="detail"><div class="empty">Click any edge to inspect its rationale, confidence, evidence, and status. Use “Save path” then “Export brief”.</div></div>
+  </div>
+
+  <div class="tray">
+    <h2>Saved paths · export · compare</h2>
+    <div id="trayitems"></div>
+    <select id="atype" style="width:auto;display:inline-block">
+      <option value="research_brief">Research brief</option>
+      <option value="feature_spec">Feature spec ⚑</option>
+      <option value="product_epic">Product epic ⚑</option>
+      <option value="experiment_plan">Experiment plan</option>
+      <option value="reading_list">Reading list</option>
+      <option value="implementation_backlog">Impl. backlog ⚑</option>
+    </select>
+    <button class="ghost" id="btnExport" onclick="doExport(false,false)" disabled>Export ▸</button>
+    <button class="ghost" id="btnCompare" onclick="doCompare()" disabled>Compare paths ▸</button>
+    <span class="meta">⚑ = needs approval (Art. IV)</span>
+    <pre id="exportOut" style="display:none"></pre>
+  </div>
+</div>
+<script>
+let SID=null, GID=null, GRAPH=null, lastNode=null, savedPath=null;
+const $=id=>document.getElementById(id);
+const EX=["How can AI agents improve cloud security?","Reduce prompt-injection risk in RAG pipelines","Harden the software supply chain for agents"];
+const exEl=$("examples"); EX.forEach(t=>{const s=document.createElement("span");s.textContent=t;s.onclick=()=>{$("prompt").value=t;};exEl.appendChild(s);});
+
+async function api(path,opts){const r=await fetch(path,Object.assign({headers:{"Content-Type":"application/json"}},opts));if(!r.ok){const t=await r.text();throw new Error(r.status+" "+t);}return r.json();}
+function setStatus(s){$("status").textContent=s;}
+
+async function analyze(){
+  const p=$("prompt").value.trim(); if(!p)return;
+  setStatus("analyzing…");
+  const s=await api("/sessions",{method:"POST",body:JSON.stringify({prompt:p})}); SID=s.session_id;
+  const intent=await api(`/sessions/${SID}/anchor`,{method:"POST"});
+  $("intentBox").style.display="block";
+  $("intent").textContent=intent.summary;
+  $("kw").innerHTML=intent.keywords.map(k=>`<span>${k}</span>`).join("");
+  $("clarify").textContent=intent.clarifying_question?("⚠ "+intent.clarifying_question):"";
+  setStatus("intent ready · confidence "+intent.confidence);
+}
+async function approveExpand(){
+  setStatus("expanding…");
+  await api(`/sessions/${SID}/anchor`,{method:"PUT",body:JSON.stringify({approved_by_user:true})});
+  GRAPH=await api(`/sessions/${SID}/expand`,{method:"POST"}); GID=GRAPH.graph_id;
+  draw(GRAPH); setStatus(`graph ready · ${GRAPH.nodes.length-1} possibilities`);
+}
+function colorFor(n){if(n.status==="needs_review")return"var(--review)";if(n.status==="hypothesis")return"var(--hyp)";return n.ring===2?"var(--radical)":"var(--near)";}
+function draw(g){
+  const svg=$("svg");svg.innerHTML="";const W=760,H=560,cx=W/2,cy=H/2;
+  const SVGNS="http://www.w3.org/2000/svg";
+  const center=g.nodes.find(n=>n.type==="center");
+  const others=g.nodes.filter(n=>n.type!=="center");
+  const edgeByTarget={};g.edges.forEach(e=>edgeByTarget[e.target]=e);
+  others.forEach((n,i)=>{
+    const ang=(-90+i*(360/others.length))*Math.PI/180;
+    const R=n.ring===2?230:150; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
+    const ln=document.createElementNS(SVGNS,"line");
+    ln.setAttribute("x1",cx);ln.setAttribute("y1",cy);ln.setAttribute("x2",n._x);ln.setAttribute("y2",n._y);
+    ln.setAttribute("stroke",colorFor(n));ln.setAttribute("stroke-opacity",".4");ln.setAttribute("stroke-width",1+n.confidence*2);
+    svg.appendChild(ln);
+  });
+  const cc=document.createElementNS(SVGNS,"circle");cc.setAttribute("cx",cx);cc.setAttribute("cy",cy);cc.setAttribute("r",54);
+  cc.setAttribute("fill","#21305a");cc.setAttribute("stroke","var(--accent)");cc.setAttribute("stroke-width","2");svg.appendChild(cc);
+  center.label.split(" / ").forEach((k,i,a)=>{const t=document.createElementNS(SVGNS,"text");
+    t.setAttribute("x",cx);t.setAttribute("y",cy-(a.length-1)*7+i*14+4);t.setAttribute("text-anchor","middle");t.setAttribute("class","centerLabel");t.textContent=k;svg.appendChild(t);});
+  others.forEach(n=>{
+    const g2=document.createElementNS(SVGNS,"g");g2.setAttribute("class","node");
+    const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",26+n.confidence*8);
+    c.setAttribute("fill",colorFor(n));c.setAttribute("fill-opacity",".18");c.setAttribute("stroke",colorFor(n));c.setAttribute("stroke-width","2");g2.appendChild(c);
+    wrap(n.label,12).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6+k*11+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
+    g2.onclick=()=>select(n,edgeByTarget[n.id]);svg.appendChild(g2);
+  });
+}
+function wrap(s,n){const w=s.split(" ");const out=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>n){out.push(c.trim());c=x;}else c+=" "+x;});if(c.trim())out.push(c.trim());return out.slice(0,3);}
+function band(c){return c>=0.66?"High":c>=0.4?"Medium":"Low";}
+function select(n,e){
+  lastNode=n;
+  const ev=(e.evidence_ids||[]).map(id=>GRAPH.evidence.find(x=>x.id===id)).filter(Boolean);
+  $("detail").innerHTML=`<div class="lbl">${n.label}</div>
+    <span class="pill" style="background:${colorFor(n)};color:#08101f">${n.status} · ${band(n.confidence)} (${n.confidence})</span>
+    <div class="bar"><i style="width:${Math.round(n.confidence*100)}%;background:${colorFor(n)}"></i></div>
+    <div class="meta"><b>Why it exists:</b> ${e.rationale}</div>
+    <div class="meta"><b>Why pursue:</b> ${e.why_pursue}</div>
+    <div class="meta"><b>Novelty:</b> ${n.novelty_class} · ring ${n.ring}</div>
+    ${e.conflict_flag?'<div class="meta" style="color:var(--review)"><b>⚠ Conflicting evidence</b> — sources disagree; needs review.</div>':''}
+    <h2>Evidence</h2>${ev.length?ev.map(c=>`<div class="meta">• <b>${c.claim_type}:</b> ${c.summary}</div>`).join(""):'<div class="meta">Reasoning-only — labeled hypothesis, not presented as fact.</div>'}
+    <button onclick="savePath()">Save path ▸</button>
+    <button class="ghost" onclick="doPursue('${n.id}')">Pursue ⟳</button>
+    <button class="ghost" onclick="doPrune('${n.id}')">Prune ✕</button>`;
+}
+function refreshGraph(g){GRAPH=g;GID=g.graph_id;draw(g);$("btnUndo").disabled=false;$("btnSave").disabled=false;}
+async function doPursue(nid){setStatus("pursuing…");refreshGraph(await api(`/sessions/${SID}/pursue/${nid}`,{method:"POST"}));setStatus("re-anchored on pursued direction");}
+async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));$("detail").innerHTML='<div class="empty">Pruned. Click another edge.</div>';setStatus("pruned");}
+async function doUndo(){const r=await fetch(`/sessions/${SID}/undo`,{method:"POST"});if(r.status===409){setStatus("nothing to undo");return;}refreshGraph(await r.json());setStatus("undone");}
+async function downloadSnapshot(){const r=await fetch(`/sessions/${SID}/snapshot`);const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="radicalgraph-project.json";a.click();URL.revokeObjectURL(u);setStatus("project saved");}
+let SAVED=[];
+async function savePath(){
+  if(!lastNode)return;
+  const center=GRAPH.nodes.find(n=>n.type==="center");
+  const p=await api(`/graphs/${GID}/paths`,{method:"POST",body:JSON.stringify({node_sequence:[center.id,lastNode.id]})});
+  savedPath=p.path_id; SAVED.push({id:p.path_id,label:lastNode.label});
+  const it=document.createElement("span");it.className="trayitem";it.textContent="◆ "+lastNode.label;$("trayitems").appendChild(it);
+  $("btnExport").disabled=false; $("btnCompare").disabled=SAVED.length<2;
+}
+async function postExport(extra){
+  const body=Object.assign({session_id:SID,path_ids:[savedPath],artifact_type:$("atype").value},extra);
+  const r=await fetch("/exports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  return r;
+}
+async function doExport(approved,ack){
+  setStatus("exporting…");
+  let r=await postExport({approved,acknowledge_clarifications:ack});
+  if(r.status===409){
+    const d=(await r.json()).detail||{};
+    if(d.code==="clarification_required"){
+      if(confirm("Before exporting:\n\n• "+d.questions.join("\n• ")+"\n\nProceed anyway?"))
+        return doExport(approved,true);
+      setStatus("export cancelled"); return;
+    }
+    if(d.code==="approval_required"){
+      if(confirm(d.message+"\n\nApprove and export?")) return doExport(true,ack||true);
+      setStatus("export cancelled"); return;
+    }
+  }
+  if(!r.ok){setStatus("export error");return;}
+  const data=await r.json();
+  $("exportOut").style.display="block";
+  $("exportOut").textContent=(data.approved_by_user?"[APPROVED] ":"")+"\n"+data.content;
+  setStatus("exported: "+$("atype").value);
+}
+async function doCompare(){
+  const r=await api("/compare",{method:"POST",body:JSON.stringify({path_ids:SAVED.map(s=>s.id)})});
+  const rows=r.rows.map(x=>`• ${x.labels.join(" / ")||"(empty)"}  — avg conf ${x.avg_confidence}, sourced ${x.sourced}, hypothesis ${x.hypothesis}`).join("\n");
+  $("exportOut").style.display="block";$("exportOut").textContent="COMPARE\n"+rows;setStatus("compared "+SAVED.length+" paths");
+}
+</script>
+</body>
+</html>

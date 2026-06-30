@@ -1,0 +1,36 @@
+# Cloud Build: build the deploy/Dockerfile, push to Artifact Registry, deploy to Cloud Run.
+#   gcloud builds submit --config deploy/cloudbuild.yaml \
+#     --substitutions _REGION=us-central1,_REPO=radicalgraph,_SERVICE=radicalgraph .
+substitutions:
+  _REGION: us-central1
+  _REPO: radicalgraph
+  _SERVICE: radicalgraph
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"
+steps:
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "deploy/Dockerfile",
+           "-t", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}",
+           "."]
+  - id: push
+    name: gcr.io/cloud-builders/docker
+    args: ["push", "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"]
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - "${_SERVICE}"
+      - "--image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPO}/${_SERVICE}:${SHORT_SHA}"
+      - "--region=${_REGION}"
+      - "--platform=managed"
+      - "--service-account=radicalgraph-run@${PROJECT_ID}.iam.gserviceaccount.com"
+      - "--allow-unauthenticated"
+      - "--cpu=1"
+      - "--memory=512Mi"
+      - "--concurrency=40"
+      - "--max-instances=4"
+options:
+  logging: CLOUD_LOGGING_ONLY
