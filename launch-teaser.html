@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RadicalGraph — Launch Teaser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0d1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    max-width: 100vmin;
+    max-height: 100vmin;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const SIZE = 640;
+canvas.width = SIZE;
+canvas.height = SIZE;
+canvas.style.width = '640px';
+canvas.style.height = '640px';
+
+// ════════════════════════════════════════════════════════════════════════
+// EDITABLE TEMPLATE CONFIG
+// Change the text, sizes, and colors below to reskin this teaser for a
+// different launch — everything below this block reads from here.
+// ════════════════════════════════════════════════════════════════════════
+const CONFIG = {
+  header:   'NOW EXPLORING',
+  line1:    'RADICAL',
+  line2:    'GRAPH',
+  subtitle: 'PAIR Loop · Explore the radicals',
+  fontSize: {
+    header:   7,   // small label at the top of the billboard
+    main:     14,  // the two big reveal words
+    subtitle: 10,  // tagline under the big words (was 5 — too small to read)
+  },
+};
+
+// RadicalGraph palette
+const C = {
+  bg:       '#0a0d1a',
+  bgMid:    '#0d1120',
+  panel:    '#141a2e',
+  border:   '#2a3252',
+  ink:      '#e8ecf7',
+  muted:    '#6b7899',
+  accent:   '#6ea8fe',   // blue — character color
+  near:     '#39d6c4',   // teal
+  radical:  '#ff6b9d',   // pink — main text
+  hyp:      '#b98bff',   // purple
+  mid:      '#f6c453',   // yellow — subtitle
+  cream:    '#eee8d5',   // billboard face
+  darkText: '#1a2040',   // dark text on cream
+};
+
+// ── Pixel rendering helpers ──────────────────────────────────────────────────
+const PX = 4; // pixel block size
+
+function px(lx, ly, color, w = 1, h = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(lx * PX, ly * PX, w * PX, h * PX);
+}
+
+function rect(lx, ly, lw, lh, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(lx * PX, ly * PX, lw * PX, lh * PX);
+}
+
+function dottedRect(lx, ly, lw, lh, color, gap = 2) {
+  ctx.fillStyle = color;
+  for (let x = lx; x < lx + lw; x += gap) {
+    ctx.fillRect(x * PX, ly * PX, PX, PX);
+    ctx.fillRect(x * PX, (ly + lh - 1) * PX, PX, PX);
+  }
+  for (let y = ly + gap; y < ly + lh - gap; y += gap) {
+    ctx.fillRect(lx * PX, y * PX, PX, PX);
+    ctx.fillRect((lx + lw - 1) * PX, y * PX, PX, PX);
+  }
+}
+
+// ── Pixel text (using Press Start 2P via fillText at integer coords) ─────────
+function pixelText(text, lx, ly, color, size = 8) {
+  ctx.fillStyle = color;
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillText(text, lx * PX, (ly + size / PX) * PX);
+}
+
+function pixelTextCentered(text, ly, color, size = 8, canvasWidthPx = SIZE) {
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  const w = ctx.measureText(text).width;
+  const lx = (canvasWidthPx - w) / 2 / PX;
+  pixelText(text, lx, ly, color, size);
+}
+
+// Left-edge x (in logical units) that would center the FULL string.
+// Used for the two reveal lines so the substring grows from a fixed,
+// centered anchor instead of re-centering (and jumping) every frame.
+function centeredStartLx(text, size, canvasWidthPx = SIZE) {
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  const w = ctx.measureText(text).width;
+  return (canvasWidthPx - w) / 2 / PX;
+}
+
+// ── Billboard geometry (logical px units, top-left origin) ───────────────────
+// Board: 96×60 logical, centered horizontally, top at y=8
+const BW = 96, BH = 60;
+const BX = (SIZE / PX - BW) / 2; // 16
+const BY = 8;
+
+// Easel legs
+const LEG_TOP_W = 20, LEG_BOT_W = 44, LEG_H = 34;
+const LEG_X = BX + (BW - LEG_TOP_W) / 2;
+const LEG_Y = BY + BH;
+
+// Same fan-out curve drawEasel() renders — the character path below calls
+// this so it walks exactly along the drawn legs instead of floating
+// beside them (that mismatch was why the character looked "way off").
+function legXAt(y, side) {
+  const localT = clamp01((y - LEG_Y) / LEG_H);
+  const spread = localT * ((LEG_BOT_W - LEG_TOP_W) / 2);
+  return side === 'left' ? LEG_X - spread : LEG_X + LEG_TOP_W + spread;
+}
+
+// ── Pixel character (graph-node explorer, 8×8 sprite) ────────────────────────
+// Sprite map: 1=body, 2=eye/light, 3=dot-accent
+const SPRITE = [
+  [0,0,1,1,1,1,0,0],
+  [0,1,1,2,2,1,1,0],
+  [1,1,1,1,1,1,1,1],
+  [1,3,1,1,1,1,3,1],
+  [1,1,1,1,1,1,1,1],
+  [0,1,0,1,1,0,1,0],
+  [0,1,0,0,0,0,1,0],
+  [0,3,0,0,0,0,3,0],
+];
+const SPRITE_COLORS = {
+  1: C.accent,    // body
+  2: '#ffffff',   // eyes
+  3: C.near,      // accent dots (connection nodes)
+};
+
+function drawSprite(lx, ly) {
+  for (let row = 0; row < SPRITE.length; row++) {
+    for (let col = 0; col < SPRITE[row].length; col++) {
+      const v = SPRITE[row][col];
+      if (v !== 0) {
+        px(lx + col, ly + row, SPRITE_COLORS[v]);
+      }
+    }
+  }
+}
+
+// ── Glow (radial gradient, canvas pixels) ────────────────────────────────────
+function drawGlow(alpha) {
+  if (alpha <= 0) return;
+  const cx = SIZE / 2, cy = (BY + BH / 2) * PX;
+  const r = SIZE * 0.6;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, `rgba(110,168,254,${alpha * 0.22})`);
+  g.addColorStop(0.4, `rgba(255,107,157,${alpha * 0.08})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+}
+
+// ── Easel outline ─────────────────────────────────────────────────────────────
+function drawEasel() {
+  // Trapezoid legs — drawn as vertical dotted lines fanning out
+  const steps = LEG_H;
+  for (let i = 0; i < steps; i += 2) {
+    const t = i / steps;
+    const spread = t * ((LEG_BOT_W - LEG_TOP_W) / 2);
+    const lx1 = Math.round(LEG_X - spread);
+    const lx2 = Math.round(LEG_X + LEG_TOP_W + spread);
+    const ly = LEG_Y + i;
+    px(lx1, ly, C.border);
+    px(lx2, ly, C.border);
+  }
+  // Horizontal base bar
+  const baseY = LEG_Y + LEG_H - 1;
+  const baseX1 = LEG_X - Math.round((LEG_BOT_W - LEG_TOP_W) / 2);
+  rect(baseX1, baseY, LEG_BOT_W, 1, C.border);
+  // Shelf below billboard
+  rect(BX - 2, BY + BH, BW + 4, 2, C.border);
+}
+
+// ── Billboard face ────────────────────────────────────────────────────────────
+function drawBillboard(revealedChars1, revealedChars2, subAlpha, lx1Full, lx2Full) {
+  // Face fill
+  rect(BX + 1, BY + 1, BW - 2, BH - 2, C.panel);
+
+  // Header strip
+  rect(BX + 1, BY + 1, BW - 2, 12, C.bgMid);
+
+  // Header — centered
+  pixelTextCentered(CONFIG.header, BY + 3, C.muted, CONFIG.fontSize.header);
+
+  // Dotted border
+  dottedRect(BX, BY, BW, BH, C.border, 2);
+
+  // Main text — line 1 (grows from a fixed, centered anchor)
+  const line1 = CONFIG.line1.slice(0, revealedChars1);
+  if (line1) {
+    pixelText(line1, lx1Full, BY + 18, C.radical, CONFIG.fontSize.main);
+  }
+
+  // Main text — line 2 (grows from a fixed, centered anchor)
+  const line2 = CONFIG.line2.slice(0, revealedChars2);
+  if (line2) {
+    pixelText(line2, lx2Full, BY + 33, C.radical, CONFIG.fontSize.main);
+  }
+
+  // Subtitle — centered, larger and readable
+  if (subAlpha > 0) {
+    ctx.globalAlpha = subAlpha;
+    pixelTextCentered(CONFIG.subtitle, BY + 48, C.mid, CONFIG.fontSize.subtitle);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ── Character walk path ───────────────────────────────────────────────────────
+// Path: start bottom-left → climb up the left leg → walk onto billboard shelf
+//       → walk right → descend the right leg → walk away bottom-right
+// x is computed with legXAt() so the sprite tracks the exact easel lines
+// drawEasel() renders, instead of an independent (and misaligned) guess.
+function charPos(t) {
+  const groundY = LEG_Y + LEG_H - 2;      // standing on the ground, beside the legs
+  const shelfY  = BY + BH - 2;            // standing on the shelf, beside the billboard
+  const leftFootX  = legXAt(LEG_Y + LEG_H, 'left')  - 5;
+  const rightFootX = legXAt(LEG_Y + LEG_H, 'right') + 5;
+
+  if (t < 0.12) {
+    // walk in from off-screen, along the ground, to the foot of the left leg
+    const p = t / 0.12;
+    return { x: lerp(-2, leftFootX, p), y: groundY, flip: false };
+  } else if (t < 0.30) {
+    // climb the left leg
+    const p = (t - 0.12) / 0.18;
+    const y = lerp(LEG_Y + LEG_H, BY + BH, p) - 2;
+    return { x: legXAt(y + 2, 'left'), y, flip: false };
+  } else if (t < 0.55) {
+    // step onto the shelf, just left of the billboard
+    const p = (t - 0.30) / 0.25;
+    const startX = legXAt(BY + BH, 'left');
+    return { x: lerp(startX, startX + 10, p), y: shelfY, flip: false };
+  } else if (t < 0.75) {
+    // walk across the shelf, in front of the billboard
+    const p = (t - 0.55) / 0.20;
+    const startX = legXAt(BY + BH, 'left')  + 10;
+    const endX   = legXAt(BY + BH, 'right') - 10;
+    return { x: lerp(startX, endX, p), y: shelfY, flip: false };
+  } else if (t < 0.90) {
+    // descend the right leg
+    const p = (t - 0.75) / 0.15;
+    const y = lerp(BY + BH, LEG_Y + LEG_H, p) - 2;
+    return { x: legXAt(y + 2, 'right'), y, flip: true };
+  } else {
+    // walk off to the right, along the ground
+    const p = (t - 0.90) / 0.10;
+    return { x: lerp(rightFootX, rightFootX + 20, p), y: groundY, flip: true };
+  }
+}
+
+// ── Cursor blink ──────────────────────────────────────────────────────────────
+function drawCursor(lx, ly, visible, size = 14) {
+  if (!visible) return;
+  px(lx, ly + Math.round(size / PX) - 1, C.ink, 1, 2);
+}
+
+// ── Animation state ───────────────────────────────────────────────────────────
+const TOTAL_FRAMES = 380; // ~12.5s @ 30fps
+let frame = 0;
+let fontReady = false;
+
+// Text reveal timing (in frames)
+const T = {
+  headerDone:   40,   // "NOW EXPLORING" already shown at start
+  line1Start:   60,   // start typing line 1
+  line1End:     160,  // finish line 1
+  line2Start:   175,
+  line2End:     260,  // finish line 2
+  subStart:     275,
+  subFadeEnd:   320,
+  glowStart:    270,
+  glowPeak:     330,
+};
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function render() {
+  const f = frame;
+
+  // ── Clear ──
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  // ── Glow (behind everything) ──
+  const glowT = clamp01((f - T.glowStart) / (T.glowPeak - T.glowStart));
+  drawGlow(easeInOut(glowT));
+
+  // ── Easel ──
+  drawEasel();
+
+  // ── Text state ──
+  const line1Chars = f < T.line1Start ? 0
+    : Math.min(CONFIG.line1.length, Math.floor((f - T.line1Start) / ((T.line1End - T.line1Start) / CONFIG.line1.length)));
+  const line2Chars = f < T.line2Start ? 0
+    : Math.min(CONFIG.line2.length, Math.floor((f - T.line2Start) / ((T.line2End - T.line2Start) / CONFIG.line2.length)));
+  const subAlpha = clamp01((f - T.subStart) / (T.subFadeEnd - T.subStart));
+
+  // Fixed centered anchors for the two reveal lines (stable — no jitter as they grow)
+  const lx1Full = centeredStartLx(CONFIG.line1, CONFIG.fontSize.main);
+  const lx2Full = centeredStartLx(CONFIG.line2, CONFIG.fontSize.main);
+
+  // ── Billboard ──
+  drawBillboard(line1Chars, line2Chars, subAlpha, lx1Full, lx2Full);
+
+  // ── Cursor blink ──
+  if (f >= T.line1Start && f < T.line1End + 20) {
+    const cursorVisible = Math.floor(f / 10) % 2 === 0;
+    if (cursorVisible && line1Chars < CONFIG.line1.length) {
+      ctx.font = `${CONFIG.fontSize.main}px 'Press Start 2P', monospace`;
+      const tw = ctx.measureText(CONFIG.line1.slice(0, line1Chars)).width;
+      const curLx = lx1Full + tw / PX;
+      rect(Math.round(curLx), BY + 18, 2, 2, C.ink);
+    }
+  }
+  if (f >= T.line2Start && f < T.line2End + 20) {
+    if (Math.floor(f / 10) % 2 === 0 && line2Chars < CONFIG.line2.length) {
+      ctx.font = `${CONFIG.fontSize.main}px 'Press Start 2P', monospace`;
+      const tw = ctx.measureText(CONFIG.line2.slice(0, line2Chars)).width;
+      const curLx = lx2Full + tw / PX;
+      rect(Math.round(curLx), BY + 33, 2, 2, C.ink);
+    }
+  }
+
+  // ── Character ──
+  const t = f / TOTAL_FRAMES;
+  const pos = charPos(t);
+  // Walk bob: move up/down 1px every 6 frames
+  const bob = (Math.floor(f / 6) % 2 === 0) ? 0 : -1;
+
+  ctx.save();
+  if (pos.flip) {
+    // Flip horizontally around sprite center
+    ctx.translate((pos.x + 4) * PX, 0);
+    ctx.scale(-1, 1);
+    drawSprite(0, Math.round(pos.y) + bob);
+  } else {
+    drawSprite(Math.round(pos.x), Math.round(pos.y) + bob);
+  }
+  ctx.restore();
+
+  // ── Loop ──
+  frame = (f + 1) % TOTAL_FRAMES;
+  requestAnimationFrame(render);
+}
+
+// Wait for font, then start
+document.fonts.ready.then(() => {
+  fontReady = true;
+  render();
+});
+</script>
+</body>
+</html>

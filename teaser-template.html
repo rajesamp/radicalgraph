@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Launch Teaser — Template</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0d1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    overflow: hidden;
+  }
+  canvas {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    max-width: 100vmin;
+    max-height: 100vmin;
+  }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+// ══════════════════════════════════════════════════════════════════════════
+// LAUNCH TEASER — REUSABLE TEMPLATE
+//
+// This is a pixel-art "billboard on an easel" launch teaser: a header label,
+// two big reveal words, a tagline, a glow, and a small character that walks
+// up, watches the reveal, and walks off. Everything you'd change to reskin
+// it for a different launch lives in the CONFIG object directly below.
+// The rendering code after it is generic — it reads CONFIG, nothing is
+// hardcoded to any one product name.
+//
+// To reskin: edit CONFIG only. To change layout/behavior, the functions
+// below are grouped and commented by what they draw.
+// ══════════════════════════════════════════════════════════════════════════
+const CONFIG = {
+  // ── Canvas / timing ──
+  canvasSize:      640,   // square canvas, in real pixels
+  fps:              30,
+  durationSeconds: 12.5,  // full loop length
+
+  // ── Copy ──
+  text: {
+    header:   'NOW EXPLORING',   // small label at the top of the billboard
+    line1:    'RADICAL',         // first big reveal word
+    line2:    'GRAPH',           // second big reveal word
+    subtitle: 'PAIR Loop · Explore the radicals',
+  },
+
+  // ── Font sizes (real px) ──
+  fontSize: {
+    header:   7,
+    main:     14,   // the two big reveal words
+    subtitle: 10,
+  },
+
+  // ── Palette ──
+  color: {
+    bg:       '#0a0d1a',   // canvas background
+    bgMid:    '#0d1120',   // header strip fill
+    panel:    '#141a2e',   // billboard face fill
+    border:   '#2a3252',   // billboard + easel line color
+    ink:      '#e8ecf7',   // cursor / bright accents
+    muted:    '#6b7899',   // header label color
+    accent:   '#6ea8fe',   // character body color
+    near:     '#39d6c4',   // character accent-dot color
+    radical:  '#ff6b9d',   // big reveal word color
+    mid:      '#f6c453',   // subtitle color
+    glowA:    '110,168,254', // glow color 1, as "r,g,b" (used with alpha)
+    glowB:    '255,107,157', // glow color 2, as "r,g,b"
+  },
+
+  // ── Billboard + easel geometry (logical units — 1 unit = PX real px) ──
+  billboard: {
+    width:  96,
+    height: 60,
+    top:     8,   // distance from top of canvas
+  },
+  easel: {
+    legTopWidth:    20,
+    legBottomWidth: 44,
+    legHeight:      34,
+  },
+
+  // ── Reveal timing, as fraction of the full loop (0–1) ──
+  // Scales automatically if you change durationSeconds/fps above.
+  timing: {
+    line1Start: 0.158,
+    line1End:   0.421,
+    line2Start: 0.461,
+    line2End:   0.684,
+    subStart:   0.724,
+    subFadeEnd: 0.842,
+    glowStart:  0.711,
+    glowPeak:   0.868,
+  },
+
+  // ── Character sprite (8×8 grid: 0=empty, 1=body, 2=eyes, 3=accent dot) ──
+  sprite: [
+    [0,0,1,1,1,1,0,0],
+    [0,1,1,2,2,1,1,0],
+    [1,1,1,1,1,1,1,1],
+    [1,3,1,1,1,1,3,1],
+    [1,1,1,1,1,1,1,1],
+    [0,1,0,1,1,0,1,0],
+    [0,1,0,0,0,0,1,0],
+    [0,3,0,0,0,0,3,0],
+  ],
+};
+
+// ══════════════════════════════════════════════════════════════════════════
+// RENDERING — generic, reads only from CONFIG above
+// ══════════════════════════════════════════════════════════════════════════
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+const SIZE = CONFIG.canvasSize;
+canvas.width = SIZE;
+canvas.height = SIZE;
+canvas.style.width = SIZE + 'px';
+canvas.style.height = SIZE + 'px';
+
+const C = CONFIG.color;
+const PX = 4; // pixel block size
+
+// ── Pixel rendering helpers ──────────────────────────────────────────────────
+function px(lx, ly, color, w = 1, h = 1) {
+  ctx.fillStyle = color;
+  ctx.fillRect(lx * PX, ly * PX, w * PX, h * PX);
+}
+
+function rect(lx, ly, lw, lh, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(lx * PX, ly * PX, lw * PX, lh * PX);
+}
+
+function dottedRect(lx, ly, lw, lh, color, gap = 2) {
+  ctx.fillStyle = color;
+  for (let x = lx; x < lx + lw; x += gap) {
+    ctx.fillRect(x * PX, ly * PX, PX, PX);
+    ctx.fillRect(x * PX, (ly + lh - 1) * PX, PX, PX);
+  }
+  for (let y = ly + gap; y < ly + lh - gap; y += gap) {
+    ctx.fillRect(lx * PX, y * PX, PX, PX);
+    ctx.fillRect((lx + lw - 1) * PX, y * PX, PX, PX);
+  }
+}
+
+// ── Pixel text (Press Start 2P via fillText at integer coords) ──────────────
+function pixelText(text, lx, ly, color, size = 8) {
+  ctx.fillStyle = color;
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillText(text, lx * PX, (ly + size / PX) * PX);
+}
+
+function pixelTextCentered(text, ly, color, size = 8, canvasWidthPx = SIZE) {
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  const w = ctx.measureText(text).width;
+  const lx = (canvasWidthPx - w) / 2 / PX;
+  pixelText(text, lx, ly, color, size);
+}
+
+// Left-edge x (logical units) that centers the FULL string. Used for the two
+// reveal lines so the substring grows from a fixed, centered anchor instead
+// of re-centering (and jumping) every frame as more characters appear.
+function centeredStartLx(text, size, canvasWidthPx = SIZE) {
+  ctx.font = `${size}px 'Press Start 2P', monospace`;
+  const w = ctx.measureText(text).width;
+  return (canvasWidthPx - w) / 2 / PX;
+}
+
+// ── Billboard + easel geometry ───────────────────────────────────────────────
+const BW = CONFIG.billboard.width;
+const BH = CONFIG.billboard.height;
+const BX = (SIZE / PX - BW) / 2; // centered horizontally
+const BY = CONFIG.billboard.top;
+
+const LEG_TOP_W = CONFIG.easel.legTopWidth;
+const LEG_BOT_W = CONFIG.easel.legBottomWidth;
+const LEG_H     = CONFIG.easel.legHeight;
+const LEG_X = BX + (BW - LEG_TOP_W) / 2;
+const LEG_Y = BY + BH;
+
+// The exact fan-out curve drawEasel() renders — the character path calls
+// this so it walks along the drawn legs instead of an independent guess
+// that can drift out of alignment with the artwork.
+function legXAt(y, side) {
+  const localT = clamp01((y - LEG_Y) / LEG_H);
+  const spread = localT * ((LEG_BOT_W - LEG_TOP_W) / 2);
+  return side === 'left' ? LEG_X - spread : LEG_X + LEG_TOP_W + spread;
+}
+
+// ── Character sprite ─────────────────────────────────────────────────────────
+const SPRITE = CONFIG.sprite;
+const SPRITE_COLORS = { 1: C.accent, 2: '#ffffff', 3: C.near };
+
+function drawSprite(lx, ly) {
+  for (let row = 0; row < SPRITE.length; row++) {
+    for (let col = 0; col < SPRITE[row].length; col++) {
+      const v = SPRITE[row][col];
+      if (v !== 0) px(lx + col, ly + row, SPRITE_COLORS[v]);
+    }
+  }
+}
+
+// ── Glow (radial gradient) ───────────────────────────────────────────────────
+function drawGlow(alpha) {
+  if (alpha <= 0) return;
+  const cx = SIZE / 2, cy = (BY + BH / 2) * PX;
+  const r = SIZE * 0.6;
+  const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+  g.addColorStop(0, `rgba(${C.glowA},${alpha * 0.22})`);
+  g.addColorStop(0.4, `rgba(${C.glowB},${alpha * 0.08})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+}
+
+// ── Easel outline ─────────────────────────────────────────────────────────────
+function drawEasel() {
+  const steps = LEG_H;
+  for (let i = 0; i < steps; i += 2) {
+    const t = i / steps;
+    const spread = t * ((LEG_BOT_W - LEG_TOP_W) / 2);
+    const lx1 = Math.round(LEG_X - spread);
+    const lx2 = Math.round(LEG_X + LEG_TOP_W + spread);
+    const ly = LEG_Y + i;
+    px(lx1, ly, C.border);
+    px(lx2, ly, C.border);
+  }
+  const baseY = LEG_Y + LEG_H - 1;
+  const baseX1 = LEG_X - Math.round((LEG_BOT_W - LEG_TOP_W) / 2);
+  rect(baseX1, baseY, LEG_BOT_W, 1, C.border);
+  rect(BX - 2, BY + BH, BW + 4, 2, C.border);
+}
+
+// ── Billboard face ────────────────────────────────────────────────────────────
+function drawBillboard(revealedChars1, revealedChars2, subAlpha, lx1Full, lx2Full) {
+  rect(BX + 1, BY + 1, BW - 2, BH - 2, C.panel);
+  rect(BX + 1, BY + 1, BW - 2, 12, C.bgMid);
+  pixelTextCentered(CONFIG.text.header, BY + 3, C.muted, CONFIG.fontSize.header);
+  dottedRect(BX, BY, BW, BH, C.border, 2);
+
+  const line1 = CONFIG.text.line1.slice(0, revealedChars1);
+  if (line1) pixelText(line1, lx1Full, BY + 18, C.radical, CONFIG.fontSize.main);
+
+  const line2 = CONFIG.text.line2.slice(0, revealedChars2);
+  if (line2) pixelText(line2, lx2Full, BY + 33, C.radical, CONFIG.fontSize.main);
+
+  if (subAlpha > 0) {
+    ctx.globalAlpha = subAlpha;
+    pixelTextCentered(CONFIG.text.subtitle, BY + 48, C.mid, CONFIG.fontSize.subtitle);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ── Character walk path ───────────────────────────────────────────────────────
+// walk in (bottom-left) → climb left leg → cross the shelf → descend right
+// leg → walk off (bottom-right). x always comes from legXAt(), so the sprite
+// tracks the exact lines drawEasel() renders.
+function charPos(t) {
+  const groundY = LEG_Y + LEG_H - 2;
+  const shelfY  = BY + BH - 2;
+  const leftFootX  = legXAt(LEG_Y + LEG_H, 'left')  - 5;
+  const rightFootX = legXAt(LEG_Y + LEG_H, 'right') + 5;
+
+  if (t < 0.12) {
+    const p = t / 0.12;
+    return { x: lerp(-2, leftFootX, p), y: groundY, flip: false };
+  } else if (t < 0.30) {
+    const p = (t - 0.12) / 0.18;
+    const y = lerp(LEG_Y + LEG_H, BY + BH, p) - 2;
+    return { x: legXAt(y + 2, 'left'), y, flip: false };
+  } else if (t < 0.55) {
+    const p = (t - 0.30) / 0.25;
+    const startX = legXAt(BY + BH, 'left');
+    return { x: lerp(startX, startX + 10, p), y: shelfY, flip: false };
+  } else if (t < 0.75) {
+    const p = (t - 0.55) / 0.20;
+    const startX = legXAt(BY + BH, 'left')  + 10;
+    const endX   = legXAt(BY + BH, 'right') - 10;
+    return { x: lerp(startX, endX, p), y: shelfY, flip: false };
+  } else if (t < 0.90) {
+    const p = (t - 0.75) / 0.15;
+    const y = lerp(BY + BH, LEG_Y + LEG_H, p) - 2;
+    return { x: legXAt(y + 2, 'right'), y, flip: true };
+  } else {
+    const p = (t - 0.90) / 0.10;
+    return { x: lerp(rightFootX, rightFootX + 20, p), y: groundY, flip: true };
+  }
+}
+
+// ── Animation state ───────────────────────────────────────────────────────────
+const TOTAL_FRAMES = Math.round(CONFIG.fps * CONFIG.durationSeconds);
+let frame = 0;
+
+// Convert fraction-based timing into frame numbers once.
+const T = {};
+for (const key in CONFIG.timing) T[key] = Math.round(CONFIG.timing[key] * TOTAL_FRAMES);
+
+function easeInOut(t) {
+  return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+}
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function render() {
+  const f = frame;
+
+  ctx.fillStyle = C.bg;
+  ctx.fillRect(0, 0, SIZE, SIZE);
+
+  const glowT = clamp01((f - T.glowStart) / (T.glowPeak - T.glowStart));
+  drawGlow(easeInOut(glowT));
+
+  drawEasel();
+
+  const L1 = CONFIG.text.line1, L2 = CONFIG.text.line2;
+  const line1Chars = f < T.line1Start ? 0
+    : Math.min(L1.length, Math.floor((f - T.line1Start) / ((T.line1End - T.line1Start) / L1.length)));
+  const line2Chars = f < T.line2Start ? 0
+    : Math.min(L2.length, Math.floor((f - T.line2Start) / ((T.line2End - T.line2Start) / L2.length)));
+  const subAlpha = clamp01((f - T.subStart) / (T.subFadeEnd - T.subStart));
+
+  const lx1Full = centeredStartLx(L1, CONFIG.fontSize.main);
+  const lx2Full = centeredStartLx(L2, CONFIG.fontSize.main);
+
+  drawBillboard(line1Chars, line2Chars, subAlpha, lx1Full, lx2Full);
+
+  // Cursor blink at the end of whichever line is still typing
+  if (f >= T.line1Start && f < T.line1End + 20) {
+    if (Math.floor(f / 10) % 2 === 0 && line1Chars < L1.length) {
+      ctx.font = `${CONFIG.fontSize.main}px 'Press Start 2P', monospace`;
+      const tw = ctx.measureText(L1.slice(0, line1Chars)).width;
+      rect(Math.round(lx1Full + tw / PX), BY + 18, 2, 2, C.ink);
+    }
+  }
+  if (f >= T.line2Start && f < T.line2End + 20) {
+    if (Math.floor(f / 10) % 2 === 0 && line2Chars < L2.length) {
+      ctx.font = `${CONFIG.fontSize.main}px 'Press Start 2P', monospace`;
+      const tw = ctx.measureText(L2.slice(0, line2Chars)).width;
+      rect(Math.round(lx2Full + tw / PX), BY + 33, 2, 2, C.ink);
+    }
+  }
+
+  // Character
+  const t = f / TOTAL_FRAMES;
+  const pos = charPos(t);
+  const bob = (Math.floor(f / 6) % 2 === 0) ? 0 : -1;
+
+  ctx.save();
+  if (pos.flip) {
+    ctx.translate((pos.x + 4) * PX, 0);
+    ctx.scale(-1, 1);
+    drawSprite(0, Math.round(pos.y) + bob);
+  } else {
+    drawSprite(Math.round(pos.x), Math.round(pos.y) + bob);
+  }
+  ctx.restore();
+
+  frame = (f + 1) % TOTAL_FRAMES;
+  requestAnimationFrame(render);
+}
+
+document.fonts.ready.then(render);
+</script>
+</body>
+</html>
