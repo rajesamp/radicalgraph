@@ -2,9 +2,6 @@
 
 ![RadicalGraph launch teaser](teaser.gif)
 
-> **Live animation** (full interactivity): [`launch-teaser.html`](https://rajesamp.github.io/radicalgraph/launch-teaser.html) · [reusable template](https://rajesamp.github.io/radicalgraph/teaser-template.html)
-
-*(formerly working-named GenAIdea — see `branding/name-collision-review.md`)*
 
 A GitHub [Spec Kit](https://github.com/github/spec-kit) scaffold for **RadicalGraph**: a
 web product that turns a vague prompt into an **anchored intent**, expands it into a
