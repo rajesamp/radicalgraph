@@ -1,8 +1,8 @@
 # RadicalGraph — *Explore the radicals*
 
-> **Launch teaser** — pixel-art animation:
-> [`teaser-template.html`](teaser-template.html) (reusable template) · [`launch-teaser.html`](launch-teaser.html) (RadicalGraph build)
-> Open either file locally in a browser. No server needed.
+![RadicalGraph launch teaser](teaser.gif)
+
+> **Live animation** (full interactivity): [`launch-teaser.html`](https://rajesamp.github.io/radicalgraph/launch-teaser.html) · [reusable template](https://rajesamp.github.io/radicalgraph/teaser-template.html)
 
 *(formerly working-named GenAIdea — see `branding/name-collision-review.md`)*
 
@@ -21,6 +21,7 @@ refines selected paths into **Spec Kit-ready artifacts**. The engine is the **PA
 ```
 RadicalGraph/
 ├── README.md
+├── teaser.gif                                ← animated GIF (embedded above, plays on GitHub)
 ├── launch-teaser.html                        ← pixel-art launch animation (RadicalGraph)
 ├── teaser-template.html                      ← reusable reskinnable teaser template
 ├── branding/
