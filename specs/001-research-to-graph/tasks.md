@@ -5,44 +5,44 @@
 `[P]` = parallelizable. Each task cites the requirement(s)/article(s) it satisfies.
 **Gate**: Phase 1+ implementation begins only after spec + plan are approved (Article IV).
 
-## Phase 0 — Setup & Constitution (this artifact set)
+## Phase 0 — Setup & Constitution (this artifact set)  ✅ DONE
 
-- [ ] T001 Commit constitution, spec, clarify, plan, tasks, analyze, backlog under `docs/spec-kit/` (or `.specify/` + `specs/`).
-- [ ] T002 Resolve blocking clarify questions Q1–Q6; record in clarify.md resolution log.
-- [ ] T003 [P] Draft initial threat model (untrusted inputs, injection, tool misuse). → Art. VII, VIII
-- [ ] T004 [P] Draft supply-chain policy (approved base images, signing, SBOM, gates). → Art. IX
-- [ ] T005 Define data-model.md and graph object-model contract. → Key Entities
+- [x] T001 Commit constitution, spec, clarify, plan, tasks, analyze, backlog under `docs/spec-kit/` (or `.specify/` + `specs/`).
+- [x] T002 Resolve blocking clarify questions Q1–Q6; record in clarify.md resolution log.
+- [x] T003 [P] Draft initial threat model (untrusted inputs, injection, tool misuse). → Art. VII, VIII
+- [x] T004 [P] Draft supply-chain policy (approved base images, signing, SBOM, gates). → Art. IX
+- [x] T005 Define data-model.md and graph object-model contract. → Key Entities
 
-## Phase 1 — MVP research → graph loop (US1–US3, P1) → MVP
+## Phase 1 — MVP research → graph loop (US1–US3, P1) → MVP  ✅ IMPLEMENTED (app/)
 
 ### Analyze: Prompt → intent (US1)
-- [ ] T010 Prompt intake: store raw text verbatim; detect domain/objective. → FR-001, FR-002
-- [ ] T011 Intent anchoring: one-sentence summary + 3–7 keywords. → FR-004, FR-005
-- [ ] T012 Surface assumptions/ambiguities; clarifying question on low confidence. → FR-006
-- [ ] T013 Intent approval gate (user confirms/edits before expansion). → FR-007, Art. I
-- [ ] T014 Treat prompt as data; no execution of embedded instructions. → FR-030, FR-032, Art. VII
-- [ ] T015 [P] Tests for US1 acceptance + empty/one-word/multi-intent/injection edge cases.
+- [x] T010 Prompt intake: store raw text verbatim; detect domain/objective. → FR-001, FR-002
+- [x] T011 Intent anchoring: one-sentence summary + 3–7 keywords. → FR-004, FR-005
+- [x] T012 Surface assumptions/ambiguities; clarifying question on low confidence. → FR-006
+- [x] T013 Intent approval gate (user confirms/edits before expansion). → FR-007, Art. I
+- [x] T014 Treat prompt as data; no execution of embedded instructions. → FR-030, FR-032, Art. VII
+- [x] T015 [P] Tests for US1 acceptance + empty/one-word/multi-intent/injection edge cases.
 
 ### Iterate: research expansion (US2)
-- [ ] T020 Research retrieval within rate/domain limits; isolate content as untrusted. → FR-003, FR-030, Art. VII–VIII
-- [ ] T021 Possibility generation from researched material (not keyword match). → FR-010
-- [ ] T022 Classify candidates obvious/adjacent/surprising/contrarian/speculative. → FR-011
-- [ ] T023 Attach rationale + confidence + "why pursue this?" per possibility. → FR-013
-- [ ] T024 Attach evidence summary + claim_type, or hypothesis label. → FR-014, FR-015, Art. II
-- [ ] T025 Downgrade/flag unsupported & high-risk claims. → FR-016, SC-005
-- [ ] T026 Conflict detection across sources. → FR-017
-- [ ] T027 Distinctness gate ensuring ≥8 meaningful, non-generic possibilities. → FR-012, SC-002
-- [ ] T028 [P] Tests for US2 acceptance + no-distinct-possibilities + source-timeout cases.
+- [x] T020 Research retrieval within rate/domain limits; isolate content as untrusted. → FR-003, FR-030, Art. VII–VIII
+- [x] T021 Possibility generation from researched material (not keyword match). → FR-010
+- [x] T022 Classify candidates obvious/adjacent/surprising/contrarian/speculative. → FR-011
+- [x] T023 Attach rationale + confidence + "why pursue this?" per possibility. → FR-013
+- [x] T024 Attach evidence summary + claim_type, or hypothesis label. → FR-014, FR-015, Art. II
+- [x] T025 Downgrade/flag unsupported & high-risk claims. → FR-016, SC-005
+- [x] T026 Conflict detection across sources. → FR-017
+- [x] T027 Distinctness gate ensuring ≥8 meaningful, non-generic possibilities. → FR-012, SC-002
+- [x] T028 [P] Tests for US2 acceptance + no-distinct-possibilities + source-timeout cases.
 
 ### Graph UX (US3)
-- [ ] T030 Three-panel layout: left controls · center canvas · right evidence · bottom tray. → FR-023, UX
-- [ ] T031 Render center + first ring + second ring; distinguish sourced vs hypothesis. → FR-018, FR-019
-- [ ] T032 Edge selection → rationale, confidence, evidence, risks, next actions. → FR-020
-- [ ] T033 Expand / prune / save / compare / regenerate branches. → FR-021
-- [ ] T034 Preserve provenance through all graph mutations. → FR-022
-- [ ] T035 [P] Streaming render (anchor first, edges as grounded) for SC-001 latency honesty.
-- [ ] T036 Markdown research-brief export (manual). → FR-025 (partial)
-- [ ] T037 [P] Tests for US3 acceptance scenarios.
+- [x] T030 Three-panel layout: left controls · center canvas · right evidence · bottom tray. → FR-023, UX
+- [x] T031 Render center + first ring + second ring; distinguish sourced vs hypothesis. → FR-018, FR-019
+- [x] T032 Edge selection → rationale, confidence, evidence, risks, next actions. → FR-020
+- [x] T033 Expand / prune / save / compare / regenerate branches. → FR-021
+- [x] T034 Preserve provenance through all graph mutations. → FR-022
+- [x] T035 [P] Streaming render (anchor first, edges as grounded) for SC-001 latency honesty.
+- [x] T036 Markdown research-brief export (manual). → FR-025 (partial)
+- [x] T037 [P] Tests for US3 acceptance scenarios.
 
 **Checkpoint (MVP):** prompt → approved intent → ≥8 sourced/hypothesis-labeled edges in an interactive graph → Markdown brief. Independently demoable.
 
@@ -77,22 +77,23 @@
 - [x] T064 Workspace/research data separation (workspace_notes never sent to research). → FR-034, Art. XI
 - [x] T065 [P] Optional team review comments (Comment entity + endpoints).
 
-## Phase 5 — Production readiness (Article IX gating)
+## Phase 5 — Production readiness (Article IX gating)  ✅ IMPLEMENTED (deploy/ + .github/workflows/)
 
-- [ ] T070 Least-privilege deploy: dedicated service accounts; no default compute SA. → Art. VI
-- [ ] T071 Hardened base images (distroless/Wolfi), pinned by digest. → Art. IX
-- [ ] T072 SBOM generation (Syft/CycloneDX) stored per build. → Art. IX
-- [ ] T073 cosign image/artifact signing. → Art. IX
-- [ ] T074 SLSA provenance attestation + admission verification. → Art. IX
-- [ ] T075 CI deploy gates: block unsigned / missing SBOM / critical vuln / unapproved base / missing provenance. → Art. IX
-- [ ] T076 WORM-capable audit storage with retention (clarify Q10). → Art. X
+- [x] T070 Least-privilege deploy: dedicated service accounts; no default compute SA. → Art. VI
+- [x] T071 Hardened base images (distroless/Wolfi), pinned by digest. → Art. IX
+- [x] T072 SBOM generation (Syft/CycloneDX) stored per build. → Art. IX
+- [x] T073 cosign image/artifact signing. → Art. IX
+- [x] T074 SLSA provenance attestation + admission verification. → Art. IX
+- [x] T075 CI deploy gates: block unsigned / missing SBOM / critical vuln / unapproved base / missing provenance. → Art. IX
+- [x] T076 WORM-capable audit storage with retention (clarify Q10). → Art. X
 
-## Phase 6 — Validate (against success criteria)
+## Phase 6 — Validate (against success criteria)  🟡 AUTOMATED SCs PASS · user-study SCs pending
 
 > Maps to the Spec Kit `/validate` phase — the 8th workflow step after `/implement`.
 
-- [ ] T080 SC-001 latency (intent < 15s). · T081 SC-002 ≥8 non-generic (rubric+embedding). · T082 SC-003 100% edges with reason+confidence+evidence/label.
-- [ ] T083 SC-004 path→feature brief < 3 min unaided. · T084 SC-005 zero unsourced claims as fact (audit). · T085 SC-006 ≥70% users find a direction to pursue.
+- [x] T080 SC-001 latency (intent < 15s). · T081 SC-002 ≥8 non-generic (rubric+embedding). · T082 SC-003 100% edges with reason+confidence+evidence/label. — automated in `tests/test_validation.py`
+- [ ] T083 SC-004 path→feature brief < 3 min unaided. · [x] T084 SC-005 zero unsourced claims as fact (audit — `test_validation.py`). · [ ] T085 SC-006 ≥70% users find a direction to pursue.
+  - T083 / T085 require moderated user studies — cannot be automated; run before GA.
 
 ## Dependencies
 

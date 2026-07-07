@@ -40,7 +40,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 MODULES = ["tests.test_pair_loop", "tests.test_broker"]
 # make tests a package-free import path
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / "tests"))
-MODULES = ["test_pair_loop", "test_broker", "test_exports", "test_safety", "test_phase4"]
+MODULES = ["test_pair_loop", "test_broker", "test_exports", "test_safety", "test_phase4",
+           "test_validation"]
 
 passed = failed = 0
 fails = []

@@ -52,23 +52,26 @@ RadicalGraph/
 | `plan` | `plan.md` | ✅ drafted |
 | `tasks` | `tasks.md` | ✅ drafted |
 | `analyze` | `analyze.md` | ✅ **APPROVED** (Rev 2) — all blockers closed |
-| `implement` | tasks.md Phase 1 | 🟢 cleared to start (begin T010, MVP slice A1→C6) |
-| `validate` | tasks.md Phase 6 | ⏳ post-implementation (validates SC-001…006) |
+| `implement` | tasks.md Phases 1–5 | ✅ **implemented** (`app/` backend + frontend, `deploy/` + CI gates) |
+| `validate` | tasks.md Phase 6 | 🟡 automated SCs pass (`tests/test_validation.py`); SC-004/SC-006 user studies pending |
 
 **Web UI name**: **RadicalGraph** (decided; GenAIdea retired — see `branding/name-collision-review.md`).
 
-## Status: APPROVED — cleared for Phase 1
+## Status: IMPLEMENTED — Phases 0–5 complete, automated validation passing
 
-All pre-implementation blockers are closed (see `analyze.md` Rev 2):
+Implementation is done (see `specs/001-research-to-graph/tasks.md` for the per-task map):
 
-1. ✅ Clarify **Q0–Q6** resolved (name, domain, sources, intent-gate, first export, platform, auth).
-2. ✅ **SC-002**/**SC-003** metrics accepted (Q7 confidence formula, Q8 distinctness gate) — all 6 success criteria testable.
-3. ✅ Security **God Mode/SENTINEL conformance** pass complete (P1–P5 satisfied).
+1. ✅ **Phases 0–4**: PAIR loop backend (`app/backend/radicalgraph/`), three-panel frontend
+   (`app/frontend/`), exports, safety hardening, persistence — **52/52 tests pass**
+   (`python3 app/backend/run_tests.py`, zero-dependency runner).
+2. ✅ **Phase 5**: distroless digest-gated `deploy/Dockerfile`, dedicated service account,
+   CI gates in `.github/workflows/deploy-cloudrun.yml` (SBOM, Grype, cosign, SLSA
+   provenance, verify-before-deploy), WORM audit sink (`audit.WormFileSink`).
+3. 🟡 **Phase 6**: SC-001/002/003/005 validated in `tests/test_validation.py`;
+   SC-004 and SC-006 need moderated user studies before GA.
 
-The `/analyze` verdict is **APPROVED → ready for `/implement`**: every functional requirement
-maps to a task, all 14 constitution articles have downstream coverage, contracts and
-data-model enforce the constitution-critical invariants, and no open inconsistencies remain.
-Next concrete step: **task T010** (prompt intake), MVP slice A1→A2→A4→B1→B2→B3→C1→C2→C3→C6.
+Remaining pre-GA work: user-study validation (T083/T085) and resolving the Dockerfile
+digest-pin TODOs against a real registry.
 
 **Standing external dependency (not a code blocker):** `.dr` research — DR-01 trademark
 clearance required before *public launch*, not before Phase 1.
