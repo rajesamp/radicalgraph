@@ -85,3 +85,20 @@ Public, unauthenticated HTTP at the Cloud Run URL — the three-panel UI + API. 
 research provider ships by default (no keys). To enable live research later, add a server-side
 search key via Cloud Run env/Secret Manager and swap in `LiveResearchProvider` — never expose
 keys to the browser (Art. XI/XII).
+
+
+## Local dev with OrbStack (Docker Compose)
+
+Run the full app locally without any cloud account:
+
+```
+orb start
+docker compose up --build
+open http://localhost:8080
+```
+
+Notes:
+- Uses `deploy/Dockerfile` (distroless, nonroot) - the same image as Cloud Run.
+- Research runs offline via `OfflineResearchProvider` by default; no keys needed.
+- Sessions are in-memory and reset on container restart.
+- To stop: `docker compose down`.
