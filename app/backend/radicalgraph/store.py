@@ -108,7 +108,7 @@ class Store:
     # current graph + history
     def set_current(self, session_id: str, graph_id: str):
         self.current_graph[session_id] = graph_id
-        db.upsert("current_graph", session_id, {"graph_id": graph_id}, session_id=session_id)
+        db.upsert("current_graph", session_id, {"session_id": session_id, "graph_id": graph_id}, session_id=session_id)
 
     def graph_for_session(self, session_id: str) -> Graph | None:
         gid = self.current_graph.get(session_id)
@@ -133,7 +133,7 @@ class Store:
         self.graphs[g.id] = g
         self.current_graph[session_id] = g.id
         db.upsert("graph", g.id, to_dict(g), session_id=g.session_id)
-        db.upsert("current_graph", session_id, {"graph_id": g.id}, session_id=session_id)
+        db.upsert("current_graph", session_id, {"session_id": session_id, "graph_id": g.id}, session_id=session_id)
         return g
 
     # deletes (FR-036)
