@@ -4,7 +4,17 @@ The suite is written as standard pytest (test_*.py with @pytest.fixture / pytest
 If pytest is installed, just run `pytest`. This runner lets the same files execute with
 only the Python standard library (no network/install needed), so verification is portable.
 """
-import sys, types, inspect, traceback, importlib, contextlib, pathlib
+import os, sys, types, inspect, traceback, importlib, contextlib, pathlib
+
+# This runner does NOT load conftest.py, so the isolation conftest provides for pytest has
+# to be repeated here or the suite silently runs against the developer's real .env, live
+# API keys and a real cache file. Set before any radicalgraph import.
+os.environ["RADICALGRAPH_SKIP_DOTENV"] = "1"
+os.environ.setdefault("RADICALGRAPH_NO_NETWORK", "1")     # search/synthesis refuse to dial out
+os.environ.setdefault("RESEARCH_CACHE_DISABLED", "1")     # no stray cache file in the tree
+for _var in ("AUTH_DISABLED", "RESEARCH_PROVIDER", "TAVILY_API_KEY",
+             "GEMINI_API_KEY", "ANTHROPIC_API_KEY", "DATABASE_URL"):
+    os.environ.pop(_var, None)
 
 # --- minimal pytest shim ---
 pytest = types.ModuleType("pytest")

@@ -143,7 +143,12 @@ class GraphSynthesizer:
             conf = scorer.confidence(c, evidence)
             sourced = bool(c.evidence_ids)
             in_conflict = any(eid in conflict_ids for eid in c.evidence_ids)
-            low_quality = sourced and min(
+            # "Is anything credible behind this?" — so the BEST source decides, not the
+            # weakest. Under the heuristic lenses each candidate cited at most one card,
+            # where min and max agree; once synthesis cites several, min() meant a single
+            # weak corroborating link could bury a direction that NIST also supports, and
+            # nearly every node came back needs_review.
+            low_quality = sourced and max(
                 (src_quality.get(ev_by_id[eid].source_id, 0.0)
                  for eid in c.evidence_ids if eid in ev_by_id), default=0.0) < LOW_QUALITY
             if not sourced:

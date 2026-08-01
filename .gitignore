@@ -3,6 +3,11 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .venv/
+# WAL mode writes -wal/-shm sidecars that `*.db` does not match, and the research cache
+# stores retrieved page content in the clear.
 *.db
+*.db-wal
+*.db-shm
+.research_cache.db*
 .env
 .env.local

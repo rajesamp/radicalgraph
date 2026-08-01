@@ -9,8 +9,9 @@ from .models import (PromptSession, AnchoredIntent, Graph, SavedPath, ExportArti
 from .store import Store
 from .engines import (IntentEngine, PossibilityEngine, DistinctnessNoveltyScorer,
                       GraphSynthesizer, ExportService, IMPLEMENTATION_READY)
-from .providers import OfflineResearchProvider
-from . import broker
+from .providers import OfflineResearchProvider, LiveResearchProvider
+from .engines import Candidate
+from . import broker, config, synthesis
 
 MIN_POSSIBILITIES = 8   # FR-012 / SC-002
 
@@ -29,10 +30,34 @@ class NeedsApproval(Exception):            # Art. IV: implementation-ready needs
     ...
 
 
+def build_research_provider():
+    """Live web research when configured, the seeded corpus otherwise.
+
+    Offline stays the default so a fresh clone runs with no keys and no signup. Building
+    the live provider is pure wiring — no network happens until a retrieval.
+    """
+    if config.provider_mode() != "live":
+        return OfflineResearchProvider()
+    from . import research_cache, search_backends
+    params = {"max_results": 5, "wiki_results": 2}
+    # Cached at the raw-payload seam, so safety.scan() and analysis.score_source() still
+    # run on every retrieval — a cache hit must never inherit a stale trust verdict.
+    return LiveResearchProvider(research_cache.wrap_search(
+        search_backends.make_search_fn(**params), params=params))
+
+
+def _as_candidate(d: "synthesis.Direction") -> Candidate:
+    """Direction -> Candidate. Field-for-field; the two types stay separate only to keep
+    engines.py free of any import of synthesis.py."""
+    return Candidate(label=d.label, ring=d.ring, novelty_class=d.novelty_class,
+                     rationale=d.rationale, why_pursue=d.why_pursue,
+                     evidence_ids=list(d.evidence_ids), plausibility=d.plausibility)
+
+
 class Orchestrator:
     def __init__(self, store: Store | None = None, research=None):
         self.store = store or Store()
-        self.research = research or OfflineResearchProvider()
+        self.research = research if research is not None else build_research_provider()
         self.intent_engine = IntentEngine()
         self.possibility_engine = PossibilityEngine()
         self.scorer = DistinctnessNoveltyScorer()
@@ -154,7 +179,20 @@ class Orchestrator:
                     actor="system", user_action="research_content_excluded",
                     data_source_refs=flagged,
                     policy_verdict=f"injection_or_denied:{len(flagged)} excluded")
-        candidates = self.scorer.score(self.possibility_engine.generate(ai, evidence))
+        # LLM synthesis first: the heuristic lenses produce the same ten templated labels
+        # for every topic ("Invert the core assumption for X"), which is what makes the
+        # offline mode read as a demo. propose_directions never raises and returns [] for
+        # any failure, so a missing key, a rate limit or a malformed reply falls through
+        # to those lenses rather than emptying the graph.
+        raw = []
+        if config.provider_mode() == "live":
+            directions = synthesis.propose_directions(ai, evidence)
+            raw = [_as_candidate(d) for d in directions]
+            if directions:
+                self.store.audit.record(
+                    actor="system", user_action="llm_synthesis",
+                    policy_verdict=f"directions={len(directions)}")
+        candidates = self.scorer.score(raw or self.possibility_engine.generate(ai, evidence))
         g = self.synth.synthesize(session_id, ai, candidates, evidence, sources)
         g.parent_graph_id = parent_graph_id
         self.store.add_graph(g)
