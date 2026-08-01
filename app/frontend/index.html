@@ -75,7 +75,7 @@
       <button onclick="approveExpand()">Approve &amp; expand graph ▸</button>
     </div>
     <h2>Research controls</h2>
-    <div class="meta">Domain: AI security · Sources: seeded corpus (offline) · Depth: standard</div>
+    <div class="meta" id="researchMode">Sources: checking…</div>
     <h2>Exploration</h2>
     <button class="ghost" id="btnUndo" onclick="doUndo()" disabled>↶ Undo</button>
     <button class="ghost" id="btnSave" onclick="downloadSnapshot()" disabled>⬇ Save project (JSON)</button>
@@ -158,6 +158,18 @@ function signIn(){
   firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
 }
 function signOut(){ firebase.auth().signOut(); }
+
+// Report the provider actually in use. This line used to be hardcoded to "seeded corpus
+// (offline)", which silently lied once live research was wired up.
+(async function showResearchMode(){
+  const el=document.getElementById("researchMode");
+  try{
+    const c=await (await fetch("/config")).json();
+    el.textContent = c.effective_mode === "live"
+      ? `Sources: live web (${c.search||"wikipedia"}) · Synthesis: ${c.synthesis} · Depth: standard`
+      : "Sources: seeded corpus (offline) · add API keys in .env for live research";
+  }catch(e){ el.textContent="Sources: unknown"; }
+})();
 
 let SID=null, GID=null, GRAPH=null, lastNode=null, savedPath=null;
 const $=id=>document.getElementById(id);
