@@ -16,6 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
+from . import config   # loads .env before anything reads os.environ
 from .orchestrator import (Orchestrator, IntentNotApproved, NeedsClarification,
                            NeedsApproval)
 from .models import to_dict, ArtifactType
@@ -87,6 +88,12 @@ def index():
     if _FRONTEND.exists():
         return _FRONTEND.read_text()
     return "<h1>RadicalGraph API</h1><p>frontend/index.html not found.</p>"
+
+
+@app.get("/config")
+def config_status():
+    """Which research providers are wired up. Reports names only, never key values."""
+    return config.status()
 
 
 # --- Projects ---

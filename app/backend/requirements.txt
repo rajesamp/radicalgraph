@@ -3,8 +3,9 @@
 fastapi>=0.110
 uvicorn>=0.29
 pydantic>=2.6
-httpx>=0.27        # FastAPI TestClient
+httpx>=0.27        # FastAPI TestClient + live research provider calls
 pytest>=8.0
+python-dotenv>=1.0 # loads .env (optional — core runs without it)
 
 # Auth + persistence (api.py / db.py / auth.py). Not required by run_tests.py — the
 # pure-Python core and its 38+ tests still run with zero installs.
