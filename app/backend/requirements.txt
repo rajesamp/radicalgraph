@@ -5,3 +5,9 @@ uvicorn>=0.29
 pydantic>=2.6
 httpx>=0.27        # FastAPI TestClient
 pytest>=8.0
+
+# Auth + persistence (api.py / db.py / auth.py). Not required by run_tests.py — the
+# pure-Python core and its 38+ tests still run with zero installs.
+sqlalchemy>=2.0
+psycopg2-binary>=2.9   # Postgres driver (Cloud SQL in production)
+firebase-admin>=6.5    # verifies Google Sign-In ID tokens server-side

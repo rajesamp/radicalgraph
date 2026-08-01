@@ -11,15 +11,36 @@ it ships offline providers; a live provider drops into the same interface.
 
 ```bash
 cd app/backend
-python3 run_tests.py          # 19 tests, stdlib only — no install needed
+python3 run_tests.py          # 52 tests, stdlib only — no install needed
 # optional web app (needs pip):
 pip install -r requirements.txt
-uvicorn radicalgraph.api:app --port 8000      # then open http://localhost:8000
+AUTH_DISABLED=1 uvicorn radicalgraph.api:app --port 8000   # local dev, no Firebase project needed
+# then open http://localhost:8000
 ```
 
 The browser UI (`app/frontend/index.html`) is served at `/`: left = prompt + intent
 approval, center = the concept graph, right = evidence/rationale, bottom tray = saved paths
 + export. The pure-Python core runs without the web layer (see `run_tests.py`).
+
+### Auth + persistence (added after the initial MVP)
+
+The original MVP shipped with **no login and no real database** (clarify.md Q6's "session-
+local only" default) — anyone hitting the API could read or act on anyone else's session,
+and all state vanished on restart. That's closed now:
+
+- **Google Sign-In (Firebase Auth)** — `radicalgraph/auth.py` verifies the ID token on every
+  request; `app/frontend/index.html` adds a sign-in gate. Set `AUTH_DISABLED=1` for local dev
+  without a Firebase project (never set it on a deployed instance).
+- **Postgres persistence** — `radicalgraph/db.py` + `radicalgraph/codecs.py` write every
+  session/intent/graph/project/path/export/comment through to Postgres when `DATABASE_URL`
+  is set (Cloud SQL in production), and hydrate the in-memory `Store` from it on startup. With
+  `DATABASE_URL` unset, `Store` behaves exactly as before — pure in-memory, zero new
+  dependency — so `run_tests.py` still needs nothing beyond the standard library.
+- **Ownership scoping** — every session/project is stamped with the creating user's Firebase
+  `uid`; `api.py` 403s any cross-user access.
+- See `deploy/README.md`'s "One-time setup for auth + persistence" section for the Cloud SQL
+  instance, Secret Manager, and Firebase console steps this needs (all require your own
+  authenticated `gcloud`/Firebase console access, not something run from this sandbox).
 
 ## What works (MVP)
 
@@ -94,7 +115,10 @@ app/
 ├── backend/
 │   ├── radicalgraph/
 │   │   ├── models.py         # entities (data-model.md) + enums
-│   │   ├── store.py          # session-local store (clarify Q6)
+│   │   ├── store.py          # in-memory working set + optional Postgres write-through
+│   │   ├── db.py             # generic Postgres table (no-op unless DATABASE_URL is set)
+│   │   ├── codecs.py         # dict -> dataclass restore for every entity (DB hydration)
+│   │   ├── auth.py           # Firebase/Google ID token verification
 │   │   ├── audit.py          # append-only HMAC-chained log (Art. X)
 │   │   ├── broker.py         # SENTINEL tool-broker (Art. VIII/XII/XIII/XIV)
 │   │   ├── safety.py         # injection/concealment scanner (Phase 3, FR-032)
@@ -102,8 +126,8 @@ app/
 │   │   ├── providers.py      # offline + live research providers
 │   │   ├── engines.py        # Intent/Possibility/Scorer/Synthesizer/Export
 │   │   ├── orchestrator.py   # sequences PAIR + approval gate + audit
-│   │   └── api.py            # FastAPI adapter (contracts/api.md)
-│   ├── tests/                # pytest-style suite (US1–US3, broker, invariants)
+│   │   └── api.py            # FastAPI adapter (contracts/api.md) + auth/ownership + CORS
+│   ├── tests/                # pytest-style suite (US1–US3, broker, invariants, auth, DB)
 │   ├── run_tests.py          # zero-dependency runner (no network needed)
 │   └── requirements.txt
 └── frontend/index.html       # three-panel UI
@@ -126,12 +150,19 @@ app/
 
 ## Test summary
 
-`38 passed, 0 failed` — Phase 1 (US1–US3, Art. II edge invariant, SC-002 ≥8 distinct, broker
-matrix, audit-tamper) + Phase 2 (`test_exports.py`) + Phase 3 (`test_safety.py`: injection/
-concealment scan, allow-list scoring, claim classification, contradiction → needs-review,
-live-provider injection exclusion, orchestrator-with-live-provider). Run `python3 run_tests.py`.
+`52 passed, 0 failed` via `python3 run_tests.py` (stdlib-only) — Phase 1 (US1–US3, Art. II
+edge invariant, SC-002 ≥8 distinct, broker matrix, audit-tamper) + Phase 2
+(`test_exports.py`) + Phase 3 (`test_safety.py`) + Phase 4 (`test_phase4.py`) + Phase 6
+validation (`test_validation.py`). Two additional suites — `tests/test_persistence_db.py`
+(Postgres write-through/hydration) and `tests/test_auth.py` (ownership enforcement) — need
+`sqlalchemy`/`fastapi` installed and are picked up by real `pytest`, not the stdlib runner;
+they have not been executed in this sandbox (no network access to install those packages
+here — run `pytest` wherever those deps are installable to verify).
 
-## Not yet (next phases)
+## Not yet
 
-Pursue/prune/re-anchor + persistence + projects + auth + version history (Phase 4);
-supply-chain CI gates, least-priv deploy, WORM backing, SLSA/cosign admission (Phase 5).
+Auth + Postgres persistence landed (see "Auth + persistence" above) but are **unverified
+against a real Firebase project / real Cloud SQL instance** — only sqlite-emulated and
+dependency-override tests have run so far; do a real end-to-end check before trusting this
+in production. Still open: live research provider wiring (only the offline seeded corpus is
+connected), Dockerfile digest pins, SC-004/SC-006 user-study validation.

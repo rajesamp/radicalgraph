@@ -30,6 +30,10 @@ ENV PYTHONPATH=/usr/local/lib/python3.12/site-packages \
     PYTHONUNBUFFERED=1 \
     FRONTEND_DIR=/app/frontend \
     PORT=8080
+# DATABASE_URL, FIREBASE_PROJECT_ID (via ADC — no key file baked into the image, Art. VI),
+# and CORS_ORIGINS are supplied at deploy time (see deploy/service.yaml), not baked in here.
+# AUTH_DISABLED must NEVER be set in this image / any deployed env — it bypasses Firebase
+# token verification and exists only for local `uvicorn --reload` dev.
 EXPOSE 8080
 USER nonroot
 # exec-form; no shell. __main__ reads $PORT.

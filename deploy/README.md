@@ -66,6 +66,41 @@ Then in the repo: **Settings → Secrets and variables → Actions → Variables
 - [ ] CI gates green (SBOM present, no Critical vulns, image signed, provenance attached).
 - [ ] (Later) WORM audit backing + egress deny for metadata endpoints per `security/supply-chain-policy.md`.
 
+## One-time setup for auth + persistence (new — do this before first deploy)
+
+The app now requires Google Sign-In and a real Postgres database (previously: no login, in-memory
+only, wiped on every restart — see the auth/DB gap discussion). None of this can run from here;
+it needs your authenticated `gcloud` — run it yourself or via Claude Code CLI on your machine.
+
+1. **Cloud SQL Postgres instance**
+   ```bash
+   gcloud sql instances create radicalgraph-db --database-version=POSTGRES_16 \
+     --tier=db-f1-micro --region=$REGION --project=$PROJECT_ID
+   gcloud sql databases create radicalgraph --instance=radicalgraph-db --project=$PROJECT_ID
+   gcloud sql users create radicalgraph --instance=radicalgraph-db --password=CHOOSE_A_PASSWORD --project=$PROJECT_ID
+   ```
+2. **Store the connection string in Secret Manager** (referenced by `service.yaml`'s `DATABASE_URL`):
+   ```bash
+   echo -n "postgresql+psycopg2://radicalgraph:CHOOSE_A_PASSWORD@/radicalgraph?host=/cloudsql/$PROJECT_ID:$REGION:radicalgraph-db" \
+     | gcloud secrets create radicalgraph-database-url --data-file=- --project=$PROJECT_ID
+   gcloud secrets add-iam-policy-binding radicalgraph-database-url \
+     --member="serviceAccount:radicalgraph-run@$PROJECT_ID.iam.gserviceaccount.com" \
+     --role=roles/secretmanager.secretAccessor --project=$PROJECT_ID
+   ```
+3. **Enable Firebase Authentication** (Google provider) on the project — via the
+   [Firebase console](https://console.firebase.google.com), attach it to `$PROJECT_ID`, enable
+   the **Google** sign-in provider under Authentication → Sign-in method.
+4. **Grant the runtime SA permission to verify tokens**: `roles/firebaseauth.admin` (or the
+   narrower custom role covering `identitytoolkit.*` verify calls) on `radicalgraph-run@…`.
+5. **Fill in `app/frontend/index.html`'s `FIREBASE_CONFIG`** with the web app config from
+   Firebase console → Project settings → General → Your apps → SDK setup (apiKey, authDomain,
+   projectId). This is public/client-side config, not a secret.
+6. Update `service.yaml`'s `run.googleapis.com/cloudsql-instances` and `FIREBASE_PROJECT_ID`
+   placeholders to your real `PROJECT_ID`/`REGION`.
+7. Local dev without any of this set up: run with `AUTH_DISABLED=1` (skips token verification,
+   fixed dev user) and no `DATABASE_URL` (falls back to pure in-memory) — **never set
+   `AUTH_DISABLED` in the deployed service**.
+
 ## Local sanity check (no cloud)
 ```bash
 cd app/backend && pip install -r requirements.txt && python3 -m radicalgraph

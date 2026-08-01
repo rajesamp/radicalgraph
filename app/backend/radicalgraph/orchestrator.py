@@ -48,8 +48,9 @@ class Orchestrator:
                                "reach cloud metadata"])
 
     # --- Projects (Phase 4) ---
-    def create_project(self, title: str = "", train_opt_in: bool = False) -> Project:
-        p = Project(title=title, train_opt_in=train_opt_in)
+    def create_project(self, title: str = "", train_opt_in: bool = False,
+                       owner_id: str | None = None) -> Project:
+        p = Project(title=title, train_opt_in=train_opt_in, owner_id=owner_id)
         self.store.add_project(p)
         self.store.audit.record(actor="user", user_action="project_created",
                                 policy_verdict=f"train_opt_in={train_opt_in}")
@@ -90,9 +91,9 @@ class Orchestrator:
 
     # --- Prompt ---
     def create_session(self, prompt: str, project_id=None,
-                        workspace_notes=None) -> PromptSession:
-        s = PromptSession(raw_prompt=prompt, project_id=project_id, trust_tag=TrustTag.USER,
-                          workspace_notes=list(workspace_notes or []))
+                        workspace_notes=None, owner_id: str | None = None) -> PromptSession:
+        s = PromptSession(raw_prompt=prompt, project_id=project_id, owner_id=owner_id,
+                          trust_tag=TrustTag.USER, workspace_notes=list(workspace_notes or []))
         self.store.add_session(s)
         self.store.audit.record(actor="user", user_action="prompt_intake",
                                 policy_verdict="stored_verbatim")
@@ -102,9 +103,11 @@ class Orchestrator:
     def anchor(self, session_id: str, domain=None) -> AnchoredIntent:
         s = self.store.sessions[session_id]
         s.status = "anchoring"
+        self.store.touch_session(s)
         ai = self.intent_engine.infer(session_id, s.raw_prompt, domain)
         self.store.add_intent(ai)
         s.status = "awaiting_intent_approval"
+        self.store.touch_session(s)
         self.store.audit.record(actor="system", user_action="intent_anchored",
                                 policy_verdict=f"confidence={ai.confidence}")
         return ai
@@ -119,6 +122,7 @@ class Orchestrator:
                 raise ValueError("keywords must number 3..7 (FR-005)")
             ai.keywords = keywords; ai.edited_by_user = True
         ai.approved_by_user = approved
+        self.store.touch_intent(ai)
         self.store.audit.record(actor="user", user_action="intent_approval",
                                 policy_verdict=f"approved={approved}")
         return ai
@@ -164,9 +168,12 @@ class Orchestrator:
         ai = self.store.intents[session_id]
         if not ai.approved_by_user:
             raise IntentNotApproved("intent_not_approved")   # Art. I gate (FR-007)
-        self.store.sessions[session_id].status = "expanding"
+        s = self.store.sessions[session_id]
+        s.status = "expanding"
+        self.store.touch_session(s)
         g = self._build(session_id, ai)
-        self.store.sessions[session_id].status = "ready"
+        s.status = "ready"
+        self.store.touch_session(s)
         return g
 
     # --- Phase 4: deeper exploration (FR-014 / FR-015) ---
@@ -191,6 +198,7 @@ class Orchestrator:
         g.nodes = [n for n in g.nodes if n.id != node_id]
         g.edges = [e for e in g.edges if e.target != node_id and e.source != node_id]
         g.version += 1
+        self.store.touch_graph(g)
         self.store.audit.record(actor="user", user_action="prune",
                                 policy_verdict=f"nodes={g.node_count}")
         return g

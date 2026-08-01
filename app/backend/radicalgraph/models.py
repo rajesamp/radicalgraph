@@ -73,10 +73,20 @@ class ArtifactType(str, Enum):
 
 
 @dataclass
+class User:
+    """Authenticated identity (Firebase/Google OAuth `uid`). uid is the natural key."""
+    uid: str
+    email: Optional[str] = None
+    created_at: str = field(default_factory=now_iso)
+    last_login_at: str = field(default_factory=now_iso)
+
+
+@dataclass
 class PromptSession:
     raw_prompt: str                      # FR-002: stored verbatim
     id: str = field(default_factory=new_id)
     project_id: Optional[str] = None
+    owner_id: Optional[str] = None       # Firebase uid of the creating user
     detected_domain: Optional[str] = None
     risk_markers: list[str] = field(default_factory=list)
     trust_tag: TrustTag = TrustTag.USER

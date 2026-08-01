@@ -12,10 +12,11 @@
   header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
   header h1{font-size:17px;margin:0}.tag{color:var(--radical);font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
   .grid{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:1fr 150px;height:calc(100vh - 50px)}
-  .left{grid-row:1/3;border-right:1px solid var(--line);padding:14px;overflow-y:auto}
-  .center{position:relative;overflow:hidden}
-  .right{grid-row:1/3;border-left:1px solid var(--line);padding:14px;overflow-y:auto}
-  .tray{grid-column:2;border-top:1px solid var(--line);padding:10px 14px;overflow:auto}
+  .left{grid-column:1;grid-row:1/3;border-right:1px solid var(--line);padding:14px;overflow-y:auto}
+  .center{grid-column:2;grid-row:1;position:relative;overflow:hidden;
+    background:radial-gradient(600px 500px at 50% 45%,#1a2445 0%,var(--bg) 72%)}
+  .right{grid-column:3;grid-row:1/3;border-left:1px solid var(--line);padding:14px;overflow-y:auto}
+  .tray{grid-column:2;grid-row:2;border-top:1px solid var(--line);padding:10px 14px;overflow:auto}
   h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:14px 0 7px}
   textarea,input{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);
     border-radius:9px;padding:9px;font-size:13px;font-family:inherit;outline:none}
@@ -27,10 +28,14 @@
   .kw{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
   .kw span{font-size:12px;background:#21305a;color:#bcd0ff;padding:3px 8px;border-radius:6px;font-weight:600}
   .intent{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;font-size:13px;line-height:1.5}
-  svg{width:100%;height:100%}
-  .nodeLabel{font-size:10px;fill:var(--ink);pointer-events:none}
-  .centerLabel{font-size:11px;font-weight:700;fill:#fff;pointer-events:none}
-  .node{cursor:pointer}
+  svg{width:100%;height:100%;display:block}
+  .nodeLabel{font-size:11px;font-weight:600;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:#0b0e1a;stroke-width:3px;stroke-linejoin:round}
+  .centerLabel{font-size:13px;font-weight:800;fill:#fff;pointer-events:none;letter-spacing:.3px;paint-order:stroke;stroke:#0b0e1a;stroke-width:3px;stroke-linejoin:round}
+  .node{cursor:pointer;transform-box:fill-box;transform-origin:center;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+  .node:hover{transform:scale(1.12)}
+  .centerOrb{animation:pulse 3.6s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.82}}
+  @keyframes drift{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
   .empty{color:var(--muted);font-size:12px;line-height:1.6}
   .lbl{font-size:14px;font-weight:700;margin-bottom:4px}
   .meta{font-size:12px;color:var(--muted);margin:5px 0}.meta b{color:var(--ink)}
@@ -46,8 +51,17 @@
 </head>
 <body>
 <header><h1>RadicalGraph</h1><span class="tag">Explore the radicals</span>
-  <span id="status" class="meta" style="margin-left:auto"></span></header>
-<div class="grid">
+  <span id="authBox" style="margin-left:auto;display:flex;gap:10px;align-items:center">
+    <span id="userLabel" class="meta"></span>
+    <button id="btnSignIn" class="ghost" onclick="signIn()">Sign in with Google</button>
+    <button id="btnSignOut" class="ghost" onclick="signOut()" style="display:none">Sign out</button>
+  </span>
+  <span id="status" class="meta" style="margin-left:12px"></span></header>
+<div id="signedOutNotice" class="empty" style="padding:24px;display:none">
+  Sign in with Google (top right) to start a research session. Every session, project, and
+  export is scoped to your account — nobody else can see or act on your sessions.
+</div>
+<div class="grid" id="appGrid" style="display:none">
   <div class="left">
     <h2>Prompt</h2>
     <textarea id="prompt" rows="3" placeholder="e.g. How can AI agents improve cloud security?"></textarea>
@@ -99,13 +113,72 @@
     <pre id="exportOut" style="display:none"></pre>
   </div>
 </div>
+<!-- Firebase Auth (Google Sign-In). Fill in FIREBASE_CONFIG below with your own project's
+     web config (Firebase console -> Project settings -> General -> Your apps -> SDK setup).
+     Until it's filled in, the sign-in button will show a setup error instead of failing
+     silently. -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script>
+const FIREBASE_CONFIG = {
+  apiKey: "REPLACE_ME",
+  authDomain: "REPLACE_ME.firebaseapp.com",
+  projectId: "REPLACE_ME",
+};
+let ID_TOKEN=null, CURRENT_USER=null;
+const FIREBASE_CONFIGURED = FIREBASE_CONFIG.apiKey !== "REPLACE_ME";
+if (FIREBASE_CONFIGURED) {
+  firebase.initializeApp(FIREBASE_CONFIG);
+  firebase.auth().onIdTokenChanged(async (user) => {
+    CURRENT_USER = user;
+    if (user) {
+      ID_TOKEN = await user.getIdToken();
+      document.getElementById("userLabel").textContent = user.email || user.uid;
+      document.getElementById("btnSignIn").style.display = "none";
+      document.getElementById("btnSignOut").style.display = "inline-block";
+      document.getElementById("signedOutNotice").style.display = "none";
+      document.getElementById("appGrid").style.display = "grid";
+    } else {
+      ID_TOKEN = null;
+      document.getElementById("userLabel").textContent = "";
+      document.getElementById("btnSignIn").style.display = "inline-block";
+      document.getElementById("btnSignOut").style.display = "none";
+      document.getElementById("signedOutNotice").style.display = "block";
+      document.getElementById("appGrid").style.display = "none";
+    }
+  });
+} else {
+  // Local/dev mode: no Firebase project configured, backend runs with AUTH_DISABLED=1.
+  document.getElementById("authBox").style.display = "none";
+  document.getElementById("signedOutNotice").style.display = "none";
+  document.getElementById("appGrid").style.display = "grid";
+}
+function signIn(){
+  if (!FIREBASE_CONFIGURED) { alert("Firebase isn't configured yet — set FIREBASE_CONFIG in index.html to your project's web config."); return; }
+  firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
+}
+function signOut(){ firebase.auth().signOut(); }
+
 let SID=null, GID=null, GRAPH=null, lastNode=null, savedPath=null;
 const $=id=>document.getElementById(id);
 const EX=["How can AI agents improve cloud security?","Reduce prompt-injection risk in RAG pipelines","Harden the software supply chain for agents"];
 const exEl=$("examples"); EX.forEach(t=>{const s=document.createElement("span");s.textContent=t;s.onclick=()=>{$("prompt").value=t;};exEl.appendChild(s);});
 
-async function api(path,opts){const r=await fetch(path,Object.assign({headers:{"Content-Type":"application/json"}},opts));if(!r.ok){const t=await r.text();throw new Error(r.status+" "+t);}return r.json();}
+async function authHeaders(){
+  if (ID_TOKEN && CURRENT_USER) ID_TOKEN = await CURRENT_USER.getIdToken(); // keep fresh
+  return ID_TOKEN ? {"Authorization":"Bearer "+ID_TOKEN} : {};
+}
+async function api(path,opts){
+  const headers=Object.assign({"Content-Type":"application/json"}, await authHeaders(), (opts&&opts.headers)||{});
+  const r=await fetch(path,Object.assign({},opts,{headers}));
+  if(r.status===401){setStatus("session expired — please sign in again");signOut();throw new Error("401 unauthorized");}
+  if(!r.ok){const t=await r.text();throw new Error(r.status+" "+t);}
+  return r.json();
+}
+async function apiRaw(path,opts){
+  const headers=Object.assign({}, await authHeaders(), (opts&&opts.headers)||{});
+  return fetch(path,Object.assign({},opts,{headers}));
+}
 function setStatus(s){$("status").textContent=s;}
 
 async function analyze(){
@@ -125,30 +198,83 @@ async function approveExpand(){
   GRAPH=await api(`/sessions/${SID}/expand`,{method:"POST"}); GID=GRAPH.graph_id;
   draw(GRAPH); setStatus(`graph ready · ${GRAPH.nodes.length-1} possibilities`);
 }
-function colorFor(n){if(n.status==="needs_review")return"var(--review)";if(n.status==="hypothesis")return"var(--hyp)";return n.ring===2?"var(--radical)":"var(--near)";}
+const PALETTE={near:"#39d6c4",radical:"#ff6b9d",hyp:"#b98bff",review:"#ff9f43",accent:"#6ea8fe"};
+function shade(hex,pct){const n=parseInt(hex.slice(1),16);
+  const clamp=v=>Math.min(255,Math.max(0,v));
+  const r=clamp((n>>16)+Math.round(2.55*pct)),g=clamp(((n>>8)&255)+Math.round(2.55*pct)),b=clamp((n&255)+Math.round(2.55*pct));
+  return "#"+(1<<24|r<<16|g<<8|b).toString(16).slice(1);
+}
+function colorKeyFor(n){if(n.status==="needs_review")return"review";if(n.status==="hypothesis")return"hyp";return n.ring===2?"radical":"near";}
+function colorFor(n){return PALETTE[colorKeyFor(n)];}
 function draw(g){
-  const svg=$("svg");svg.innerHTML="";const W=760,H=560,cx=W/2,cy=H/2;
+  const svg=$("svg");svg.innerHTML="";
   const SVGNS="http://www.w3.org/2000/svg";
+  const box=svg.parentElement.getBoundingClientRect();
+  const W=Math.max(Math.round(box.width),360), H=Math.max(Math.round(box.height),360);
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`);
+  const cx=W/2, cy=H/2, short=Math.min(W,H);
   const center=g.nodes.find(n=>n.type==="center");
   const others=g.nodes.filter(n=>n.type!=="center");
   const edgeByTarget={};g.edges.forEach(e=>edgeByTarget[e.target]=e);
+
+  const defs=document.createElementNS(SVGNS,"defs");
+  const mkGrad=(id,hex)=>{
+    const rg=document.createElementNS(SVGNS,"radialGradient");
+    rg.setAttribute("id",id);rg.setAttribute("cx","32%");rg.setAttribute("cy","28%");rg.setAttribute("r","78%");
+    [["0%",shade(hex,45)],["55%",hex],["100%",shade(hex,-35)]].forEach(([off,c])=>{
+      const s=document.createElementNS(SVGNS,"stop");s.setAttribute("offset",off);s.setAttribute("stop-color",c);rg.appendChild(s);
+    });
+    defs.appendChild(rg);
+  };
+  Object.keys(PALETTE).forEach(k=>mkGrad("grad_"+k,PALETTE[k]));
+  const glow=document.createElementNS(SVGNS,"filter");glow.setAttribute("id","nodeGlow");
+  glow.setAttribute("x","-60%");glow.setAttribute("y","-60%");glow.setAttribute("width","220%");glow.setAttribute("height","220%");
+  const blur=document.createElementNS(SVGNS,"feGaussianBlur");blur.setAttribute("stdDeviation","3.2");blur.setAttribute("result","b");
+  const merge=document.createElementNS(SVGNS,"feMerge");
+  [ "b","SourceGraphic"].forEach(r=>{const mn=document.createElementNS(SVGNS,"feMergeNode");mn.setAttribute("in",r);merge.appendChild(mn);});
+  glow.append(blur,merge);defs.appendChild(glow);
+  const glowBig=glow.cloneNode(true);glowBig.setAttribute("id","centerGlow");glowBig.querySelector("feGaussianBlur").setAttribute("stdDeviation","7");
+  defs.appendChild(glowBig);
+  svg.appendChild(defs);
+
   others.forEach((n,i)=>{
     const ang=(-90+i*(360/others.length))*Math.PI/180;
-    const R=n.ring===2?230:150; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
-    const ln=document.createElementNS(SVGNS,"line");
-    ln.setAttribute("x1",cx);ln.setAttribute("y1",cy);ln.setAttribute("x2",n._x);ln.setAttribute("y2",n._y);
-    ln.setAttribute("stroke",colorFor(n));ln.setAttribute("stroke-opacity",".4");ln.setAttribute("stroke-width",1+n.confidence*2);
-    svg.appendChild(ln);
+    const R=n.ring===2?short*0.40:short*0.26; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
+    const mx=(cx+n._x)/2, my=(cy+n._y)/2;
+    const perp=(i%2?1:-1)*R*0.09;
+    const ctrlX=mx+Math.cos(ang+Math.PI/2)*perp, ctrlY=my+Math.sin(ang+Math.PI/2)*perp;
+    const gid="edgeGrad_"+i;
+    const lg=document.createElementNS(SVGNS,"linearGradient");lg.setAttribute("id",gid);
+    lg.setAttribute("x1",cx);lg.setAttribute("y1",cy);lg.setAttribute("x2",n._x);lg.setAttribute("y2",n._y);
+    lg.setAttribute("gradientUnits","userSpaceOnUse");
+    [["0%",PALETTE.accent],["100%",colorFor(n)]].forEach(([off,c])=>{const s=document.createElementNS(SVGNS,"stop");s.setAttribute("offset",off);s.setAttribute("stop-color",c);lg.appendChild(s);});
+    defs.appendChild(lg);
+    const p=document.createElementNS(SVGNS,"path");
+    p.setAttribute("d",`M${cx},${cy} Q${ctrlX},${ctrlY} ${n._x},${n._y}`);
+    p.setAttribute("fill","none");p.setAttribute("stroke",`url(#${gid})`);
+    p.setAttribute("stroke-opacity",.5+n.confidence*.3);p.setAttribute("stroke-width",1.4+n.confidence*2.2);
+    p.setAttribute("stroke-linecap","round");
+    svg.appendChild(p);
   });
-  const cc=document.createElementNS(SVGNS,"circle");cc.setAttribute("cx",cx);cc.setAttribute("cy",cy);cc.setAttribute("r",54);
-  cc.setAttribute("fill","#21305a");cc.setAttribute("stroke","var(--accent)");cc.setAttribute("stroke-width","2");svg.appendChild(cc);
+
+  const orbR=Math.min(Math.max(short*0.1,44),74);
+  const cGlow=document.createElementNS(SVGNS,"circle");cGlow.setAttribute("cx",cx);cGlow.setAttribute("cy",cy);cGlow.setAttribute("r",orbR*1.6);
+  cGlow.setAttribute("fill",PALETTE.accent);cGlow.setAttribute("opacity","0.08");svg.appendChild(cGlow);
+  const cc=document.createElementNS(SVGNS,"circle");cc.setAttribute("class","centerOrb");
+  cc.setAttribute("cx",cx);cc.setAttribute("cy",cy);cc.setAttribute("r",orbR);
+  cc.setAttribute("fill","url(#grad_accent)");cc.setAttribute("stroke",shade(PALETTE.accent,25));cc.setAttribute("stroke-width","2");
+  cc.setAttribute("filter","url(#centerGlow)");svg.appendChild(cc);
   center.label.split(" / ").forEach((k,i,a)=>{const t=document.createElementNS(SVGNS,"text");
-    t.setAttribute("x",cx);t.setAttribute("y",cy-(a.length-1)*7+i*14+4);t.setAttribute("text-anchor","middle");t.setAttribute("class","centerLabel");t.textContent=k;svg.appendChild(t);});
-  others.forEach(n=>{
+    t.setAttribute("x",cx);t.setAttribute("y",cy-(a.length-1)*8+i*15+4);t.setAttribute("text-anchor","middle");t.setAttribute("class","centerLabel");t.textContent=k;svg.appendChild(t);});
+
+  others.forEach((n,i)=>{
     const g2=document.createElementNS(SVGNS,"g");g2.setAttribute("class","node");
-    const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",26+n.confidence*8);
-    c.setAttribute("fill",colorFor(n));c.setAttribute("fill-opacity",".18");c.setAttribute("stroke",colorFor(n));c.setAttribute("stroke-width","2");g2.appendChild(c);
-    wrap(n.label,12).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6+k*11+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
+    g2.style.animation=`drift ${3+((i%4))*0.5}s ease-in-out ${(i*0.22).toFixed(2)}s infinite`;
+    const r=Math.min(Math.max(short*0.045,24),40)+n.confidence*9;
+    const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",r);
+    c.setAttribute("fill",`url(#grad_${colorKeyFor(n)})`);c.setAttribute("stroke",shade(colorFor(n),-15));c.setAttribute("stroke-width","1.6");
+    c.setAttribute("filter","url(#nodeGlow)");g2.appendChild(c);
+    wrap(n.label,13).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6.5+k*12+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
     g2.onclick=()=>select(n,edgeByTarget[n.id]);svg.appendChild(g2);
   });
 }
@@ -172,8 +298,8 @@ function select(n,e){
 function refreshGraph(g){GRAPH=g;GID=g.graph_id;draw(g);$("btnUndo").disabled=false;$("btnSave").disabled=false;}
 async function doPursue(nid){setStatus("pursuing…");refreshGraph(await api(`/sessions/${SID}/pursue/${nid}`,{method:"POST"}));setStatus("re-anchored on pursued direction");}
 async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));$("detail").innerHTML='<div class="empty">Pruned. Click another edge.</div>';setStatus("pruned");}
-async function doUndo(){const r=await fetch(`/sessions/${SID}/undo`,{method:"POST"});if(r.status===409){setStatus("nothing to undo");return;}refreshGraph(await r.json());setStatus("undone");}
-async function downloadSnapshot(){const r=await fetch(`/sessions/${SID}/snapshot`);const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="radicalgraph-project.json";a.click();URL.revokeObjectURL(u);setStatus("project saved");}
+async function doUndo(){const r=await apiRaw(`/sessions/${SID}/undo`,{method:"POST"});if(r.status===409){setStatus("nothing to undo");return;}refreshGraph(await r.json());setStatus("undone");}
+async function downloadSnapshot(){const r=await apiRaw(`/sessions/${SID}/snapshot`);const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="radicalgraph-project.json";a.click();URL.revokeObjectURL(u);setStatus("project saved");}
 let SAVED=[];
 async function savePath(){
   if(!lastNode)return;
@@ -185,7 +311,7 @@ async function savePath(){
 }
 async function postExport(extra){
   const body=Object.assign({session_id:SID,path_ids:[savedPath],artifact_type:$("atype").value},extra);
-  const r=await fetch("/exports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  const r=await apiRaw("/exports",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   return r;
 }
 async function doExport(approved,ack){

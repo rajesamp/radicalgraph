@@ -14,6 +14,10 @@ spec:
         autoscaling.knative.dev/minScale: "0"        # scale to zero (cost)
         autoscaling.knative.dev/maxScale: "4"
         run.googleapis.com/execution-environment: gen2
+        # Native Cloud SQL connection (no Cloud SQL Auth Proxy sidecar needed on gen2).
+        # DATABASE_URL below then points at the unix socket this annotation opens:
+        #   postgresql+psycopg2://USER:PASS@/DBNAME?host=/cloudsql/PROJECT_ID:REGION:INSTANCE
+        run.googleapis.com/cloudsql-instances: PROJECT_ID:REGION:radicalgraph-db
     spec:
       # Dedicated least-privilege runtime identity (Art. VI) — NOT the default compute SA.
       serviceAccountName: radicalgraph-run@PROJECT_ID.iam.gserviceaccount.com
@@ -32,3 +36,22 @@ spec:
           env:
             - name: FRONTEND_DIR
               value: /app/frontend
+            # Whole connection string (user/pass/host) lives in Secret Manager, not here in
+            # plaintext (Art. VI). Create it once with:
+            #   echo -n "postgresql+psycopg2://radicalgraph:PASSWORD@/radicalgraph?host=/cloudsql/PROJECT_ID:REGION:radicalgraph-db" \
+            #     | gcloud secrets create radicalgraph-database-url --data-file=-
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: radicalgraph-database-url
+                  key: latest
+            # Firebase project used to verify Google Sign-In ID tokens (auth.py). Not a
+            # secret — Application Default Credentials on Cloud Run's service identity
+            # authenticate to Firebase, no key file is baked into the image.
+            - name: FIREBASE_PROJECT_ID
+              value: PROJECT_ID
+            # Real frontend origin(s), comma-separated. Only needed if the frontend is ever
+            # hosted separately from this API; same-origin (default: served from "/" by this
+            # same service) doesn't require CORS at all.
+            - name: CORS_ORIGINS
+              value: "https://radicalgraph.example.com"
