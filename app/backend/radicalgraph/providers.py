@@ -89,10 +89,16 @@ class LiveResearchProvider:
             if src.injection_flag:                    # drop injected/denied content
                 continue
             clean = scan["sanitized"]
+            # Weak-signal text is kept but capped below engines.LOW_QUALITY so the node
+            # surfaces as needs_review — visible to a human instead of silently trusted
+            # or (as before) silently discarded.
+            confidence = min(score, 0.35) if scan.get("suspect") else score
+            if scan.get("suspect"):
+                src.quality_score = confidence
             self._evidence.append(EvidenceCard(
                 source_id=src.id, summary=clean,
                 claim_type=analysis.classify_claim(clean),
-                supports=topic, confidence=score))
+                supports=topic, confidence=confidence))
         return out
 
     def evidence(self) -> list[EvidenceCard]:

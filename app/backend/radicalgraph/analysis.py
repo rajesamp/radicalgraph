@@ -10,9 +10,37 @@ from .models import ClaimType, EvidenceCard
 
 # Allow-list of research domains with trust scores (clarify Q9 default: scored allow-list).
 # Unlisted HTTPS domains are allowed but low-trust -> needs_review; non-HTTPS is denied.
+#
+# Scores encode *institutional* trust — who stands behind the claim — not popularity or
+# search rank. Tiers, high to low: standards/government, peer-reviewed, preprint, primary
+# vendor documentation, vendor security research, encyclopedic tertiary.
+#
+# Everything absent from this list stays at 0.3 (below engines.LOW_QUALITY), which is the
+# point: an unrecognized domain must still land in needs_review. The list was widened
+# because with only 8 entries every real search result scored 0.3 — measured 5 of 6 on a
+# live query — which made "needs review" mean nothing at all.
 SOURCE_ALLOWLIST = {
-    "nist.gov": 0.95, "owasp.org": 0.9, "cisa.gov": 0.92, "mitre.org": 0.9,
-    "arxiv.org": 0.75, "ieee.org": 0.85, "acm.org": 0.85,
+    # standards bodies + government
+    "nist.gov": 0.95, "cisa.gov": 0.92, "owasp.org": 0.9, "mitre.org": 0.9,
+    "ietf.org": 0.9, "rfc-editor.org": 0.9, "w3.org": 0.88, "iso.org": 0.88,
+    "enisa.europa.eu": 0.88, "ncsc.gov.uk": 0.88,
+    # peer-reviewed
+    "ieee.org": 0.85, "acm.org": 0.85, "nature.com": 0.85, "science.org": 0.85,
+    "springer.com": 0.8, "sciencedirect.com": 0.8, "usenix.org": 0.85,
+    "jmlr.org": 0.82, "neurips.cc": 0.82,
+    # preprints — not peer-reviewed, so deliberately below the tier above
+    "arxiv.org": 0.75,
+    # primary vendor/project documentation (authoritative about their own systems)
+    "cloud.google.com": 0.72, "aws.amazon.com": 0.72, "learn.microsoft.com": 0.72,
+    "developer.mozilla.org": 0.75, "kubernetes.io": 0.72, "python.org": 0.72,
+    "postgresql.org": 0.72, "cloudflare.com": 0.7, "anthropic.com": 0.72,
+    "openai.com": 0.7, "github.com": 0.65, "github.io": 0.5,
+    # vendor security research (motivated, but accountable and usually first-hand)
+    "crowdstrike.com": 0.65, "unit42.paloaltonetworks.com": 0.68, "trailofbits.com": 0.7,
+    "portswigger.net": 0.7, "snyk.io": 0.65, "mandiant.com": 0.68,
+    "googleprojectzero.blogspot.com": 0.8,
+    # tertiary: a good pointer to primary sources, never a citation on its own
+    "wikipedia.org": 0.6,
     "example.org": 0.85,   # seeded demo corpus
 }
 

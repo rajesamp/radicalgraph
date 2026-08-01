@@ -46,12 +46,26 @@ def anthropic_key() -> str | None:
     return os.environ.get("ANTHROPIC_API_KEY") or None
 
 
+def synthesis_backend() -> str | None:
+    """Which LLM actually gets used. Gemini first: its free tier renews, the Anthropic
+    trial credit does not — so an unattended app should burn the renewable one."""
+    if gemini_key():
+        return "gemini"
+    if anthropic_key():
+        return "anthropic"
+    return None
+
+
 def status() -> dict:
     """Non-secret view of what's configured — safe to log or expose."""
+    available = [n for n, present in (("gemini", gemini_key()),
+                                      ("anthropic", anthropic_key())) if present]
     return {
         "requested_mode": os.environ.get("RESEARCH_PROVIDER", "offline"),
         "effective_mode": provider_mode(),
         "env_file_found": _ENV_FILE.exists(),
         "search": "tavily" if tavily_key() else None,
-        "synthesis": "gemini" if gemini_key() else ("anthropic" if anthropic_key() else None),
+        "synthesis": synthesis_backend(),          # the one in use
+        "synthesis_available": available,          # everything configured, so a present
+                                                   # key is never silently invisible
     }
