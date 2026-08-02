@@ -6,9 +6,24 @@ dotenv just means "no .env file support", not an error.
 """
 from __future__ import annotations
 import os
+import sys
 from pathlib import Path
 
 _ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
+
+def _warn_if_world_readable() -> None:
+    """.env holds live API keys. Default file creation gives 0644, so a fresh copy of
+    .env.example is readable by every account on the machine — cheap to get wrong, and
+    invisible until it matters. Warn rather than chmod: silently changing permissions on
+    a user's file is its own surprise."""
+    try:
+        mode = _ENV_FILE.stat().st_mode
+    except OSError:
+        return
+    if mode & 0o077:
+        print(f"warning: {_ENV_FILE} is readable by other users (mode {mode & 0o777:o}). "
+              f"It contains API keys — run: chmod 600 {_ENV_FILE}", file=sys.stderr)
 
 
 def _load_env_file() -> None:
@@ -16,6 +31,7 @@ def _load_env_file() -> None:
         return
     if not _ENV_FILE.exists():
         return
+    _warn_if_world_readable()
     try:
         from dotenv import load_dotenv
     except ImportError:
