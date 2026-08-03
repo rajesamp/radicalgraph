@@ -155,6 +155,11 @@ direction may cite several cards, and a ring 1 direction may cite none. Aim for 
 even split of rings. Every direction must be specific to THIS topic — never a generic
 template like "invert the assumption".
 
+label is a NODE CAPTION in a graph, not a title. Keep it to at most six words and roughly
+forty characters — "Time-space window reservation", not "Dynamic time-space window graph
+reservation for high-density multi-agent pathfinding". It has to stay readable inside a
+small circle; the full argument belongs in rationale and why_pursue, which have room.
+
 Cite evidence by id in evidence_ids, using ONLY ids present in the evidence block.
 If nothing supports a direction, return an empty evidence_ids array; do not invent ids.
 

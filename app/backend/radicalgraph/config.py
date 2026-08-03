@@ -35,8 +35,31 @@ def _load_env_file() -> None:
     try:
         from dotenv import load_dotenv
     except ImportError:
+        _warn_env_file_ignored()
         return
     load_dotenv(_ENV_FILE, override=False)
+
+
+def _warn_env_file_ignored() -> None:
+    """A .env exists but nothing can read it. Staying silent here cost real debugging time:
+    the app ran the templated offline lenses while .env said RESEARCH_PROVIDER=live, and
+    status()'s env_file_found=True read as "config loaded" because the file really was
+    there. Only warn when the file asks for something we are now dropping, so a zero-install
+    run of the pure-Python core stays quiet."""
+    try:
+        text = _ENV_FILE.read_text()
+    except OSError:
+        return
+    asks_for_live = any(
+        line.strip().lower().startswith("research_provider=live")
+        for line in text.splitlines())
+    if not asks_for_live:
+        return
+    print(f"warning: {_ENV_FILE} sets RESEARCH_PROVIDER=live but python-dotenv is not "
+          f"installed for {sys.executable}, so the file is being IGNORED. Live research "
+          f"and LLM synthesis are OFF and directions will come from the templated offline "
+          f"lenses. Fix: python3 -m pip install python-dotenv (or run app/backend/run.sh, "
+          f"which pins its own .venv).", file=sys.stderr)
 
 
 _load_env_file()

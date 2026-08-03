@@ -89,7 +89,7 @@
 
   <div class="right">
     <h2>Evidence &amp; rationale</h2>
-    <div id="detail"><div class="empty">Click any node to inspect its rationale, evidence, and status. Use “Save path” then “Export brief”.</div></div>
+    <div id="detail"><div class="empty">Click any node — or the connection leading to it — to inspect its rationale, evidence, and status. Use “Save path” then “Export brief”.</div></div>
   </div>
 
   <div class="tray">
@@ -274,6 +274,19 @@ function draw(g){
     p.setAttribute("stroke-opacity",0.65);p.setAttribute("stroke-width",2.2);
     p.setAttribute("stroke-linecap","round");
     svg.appendChild(p);
+    // Clicking the connection opens the same panel as clicking the node it leads to: the
+    // rationale and evidence live on the EDGE, so the line is what a user aims at. The
+    // visible stroke is 2.2px and effectively unhittable, so hit-testing gets its own wide
+    // transparent path stacked on top.
+    const hit=document.createElementNS(SVGNS,"path");
+    hit.setAttribute("d",p.getAttribute("d"));
+    hit.setAttribute("fill","none");hit.setAttribute("stroke","transparent");
+    hit.setAttribute("stroke-width",16);hit.setAttribute("stroke-linecap","round");
+    hit.style.cursor="pointer";
+    hit.onmouseenter=()=>{p.setAttribute("stroke-opacity",1);p.setAttribute("stroke-width",3.4);};
+    hit.onmouseleave=()=>{p.setAttribute("stroke-opacity",0.65);p.setAttribute("stroke-width",2.2);};
+    hit.onclick=()=>select(n,edgeByTarget[n.id]);
+    svg.appendChild(hit);
   });
 
   const orbR=Math.min(Math.max(short*0.1,44),74);
@@ -293,11 +306,19 @@ function draw(g){
     const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",r);
     c.setAttribute("fill",`url(#grad_${colorKeyFor(n)})`);c.setAttribute("stroke",shade(colorFor(n),-15));c.setAttribute("stroke-width","1.6");
     c.setAttribute("filter","url(#nodeGlow)");g2.appendChild(c);
-    wrap(n.label,13).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6.5+k*12+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
+    wrap(n.label,16).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6.5+k*12+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
     g2.onclick=()=>select(n,edgeByTarget[n.id]);svg.appendChild(g2);
   });
 }
-function wrap(s,n){const w=s.split(" ");const out=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>n){out.push(c.trim());c=x;}else c+=" "+x;});if(c.trim())out.push(c.trim());return out.slice(0,3);}
+// Wraps a node caption to at most MAXL lines. It used to silently `.slice(0,3)` at 13
+// chars, so a long label rendered as a fragment cut mid-phrase and read like a bug rather
+// than like truncation — an 84-char label showed 39 characters and no sign there was more.
+// Now it ellipses the last kept line, and select() shows the caption in full anyway.
+function wrap(s,n){const MAXL=4;const w=s.split(" ");const out=[];let c="";
+  w.forEach(x=>{if((c+" "+x).trim().length>n){out.push(c.trim());c=x;}else c+=" "+x;});
+  if(c.trim())out.push(c.trim());
+  if(out.length<=MAXL)return out;
+  const kept=out.slice(0,MAXL);kept[MAXL-1]=kept[MAXL-1].replace(/[\s,;:.]+$/,"")+"…";return kept;}
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 const labeledMeta=(bold,plain)=>{const d=el("div","meta");d.appendChild(el("b",null,bold));d.appendChild(document.createTextNode(" "+plain));return d;};
 // Phase 0 provenance: an EvidenceCard carries only source_id, so the URL has to be joined
