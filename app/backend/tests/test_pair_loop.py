@@ -92,13 +92,18 @@ def test_export_brief_has_output_contract(orc):           # FR-026
     s = orc.create_session(PROMPT)
     orc.anchor(s.id); orc.approve_intent(s.id, approved=True)
     g = orc.expand(s.id)
-    # pick a sourced direction so the export is not gated by clarify (Phase 2)
+    # Pick a direction the corpus attached evidence to — the model-level fact that
+    # test_some_edges_are_sourced_from_corpus owns — so the evidence-derived contract keys
+    # are built from a non-empty selection. It buys nothing at the export gate: ST-0.2.2
+    # made clarify() unconditional, so this export needs the acknowledgement like any other,
+    # and the acknowledgement is here only to reach this test's subject (the contract keys).
     sourced = [n for n in g.nodes if n.type != NodeType.CENTER
                and n.status == NodeStatus.SOURCED]
     target = sourced[0]
     center = [n for n in g.nodes if n.type == NodeType.CENTER][0]
     p = orc.save_path(g.id, [center.id, target.id])
-    art = orc.export(s.id, p.id, ArtifactType.RESEARCH_BRIEF)
+    art = orc.export(s.id, p.id, ArtifactType.RESEARCH_BRIEF,
+                     acknowledge_clarifications=True)
     for key in ("original_prompt", "anchored_intent", "selected_path", "evidence_summary",
                 "open_questions", "risks_unknowns", "recommended_next_step",
                 "source_urls", "confidence_labels"):

@@ -26,6 +26,21 @@ _STOP = set("the a an of to for and or in on with my our your make better more h
 
 DISTINCT_MIN = 0.25   # clarify Q8 threshold (distance)
 
+# Phase 0 position: every direction is an unvalidated hypothesis, so why_pursue says that
+# unconditionally. synthesis.py carries the same literal as WHY_PURSUE_FALLBACK — it
+# deliberately does not import this module (see synthesis.Direction); change both together.
+WHY_PURSUE = "Unvalidated hypothesis — validate against primary sources before relying on it."
+
+# Phase 0 fixture guard. providers.py seeds a demo corpus under example.org and
+# analysis.py scores that host 0.85; presenting those URLs as citations fabricates
+# provenance. Substitution only, applied on every egress path out of this module — the
+# rendered markdown AND output_contract["source_urls"], because api.py returns the
+# contract verbatim in the POST /exports body. Rewriting a string is not a provenance
+# guarantee; the corpus and the trust table are Phase 1's to fix, at which point this
+# helper and its four call sites can be deleted together.
+_FIXTURE_HOST = "example.org"
+FIXTURE_SOURCE_TEXT = "seeded demo fixture — not a real source"
+
 # Artifact types that drive code/work and therefore require human approval (Art. IV).
 IMPLEMENTATION_READY = {ArtifactType.FEATURE_SPEC, ArtifactType.PRODUCT_EPIC,
                         ArtifactType.IMPLEMENTATION_BACKLOG}
@@ -100,8 +115,10 @@ class PossibilityEngine:
                 ring=ring, novelty_class=novelty,
                 rationale=f"Apply the lens '{label.lower()}' to {topic} to surface a "
                           f"direction not implied by the prompt.",
-                why_pursue=("Grounded in retrieved sources." if eids
-                            else "Reasoning-only lead — validate before relying on it."),
+                # Phase 0: one string for every candidate. Branching on `eids` here (the
+                # same predicate that sets NodeStatus.SOURCED) let a reader recover the
+                # status split from rendered prose, which is what the marker fix removed.
+                why_pursue=WHY_PURSUE,
                 evidence_ids=eids, plausibility=plaus))
         return cands
 
@@ -185,19 +202,32 @@ class _Selected:
 
 
 class ExportService:
+    # Raised on EVERY export that selects anything (FR-027). It is deliberately NOT gated
+    # on NodeStatus: a status-gated question is a sourcedness oracle, because a client can
+    # enumerate which directions are validated by POSTing /exports without
+    # acknowledge_clarifications and reading 201 vs 409. The dialog's ABSENCE would say
+    # "this one is validated" — the display layer presenting a direction as sourced by
+    # omission, which is what ST-0.2.2 forbids.
+    # The low-quality / conflicting-evidence caveat (FR-016) is folded in rather than asked
+    # separately, for the same reason: NEEDS_REVIEW is only reachable for a node that HAS
+    # evidence, so a separate question fired only for it, and its absence would have told
+    # the user the rest of the selection is clean. The warning is kept, unconditionally;
+    # only its selectivity is gone. conflict_flag stays on the edge for Phase 1.
+    CLARIFY_UNVALIDATED = (
+        "Every selected direction is an unvalidated hypothesis — none has been validated "
+        "against primary sources, and any of them may rest on low-quality or conflicting "
+        "evidence. Confirm you want to export before validating any of them?")
+
     def clarify(self, intent: AnchoredIntent, graph: Graph, path: SavedPath) -> list[str]:
         """Pre-export blocking questions (FR-027). Empty list => ready to export."""
         sel = self._gather(graph, path)
         non_center = [s for s in sel if s.node.type != NodeType.CENTER]
         qs: list[str] = []
         if not non_center:
+            # Branches on the user's own selection being empty, not on any node's status.
             qs.append("No direction is selected — pick at least one edge to export.")
-        elif all(s.node.status != NodeStatus.SOURCED for s in non_center):
-            qs.append("No fully-sourced direction is selected (all are hypothesis or "
-                      "need review). Confirm you want to export on reasoning-only leads?")
-        if any(s.node.status == NodeStatus.NEEDS_REVIEW for s in non_center):
-            qs.append("A selected direction is flagged needs-review (low-quality source or "
-                      "conflicting evidence). Confirm before exporting?")
+        else:
+            qs.append(self.CLARIFY_UNVALIDATED)
         if intent.clarifying_question:
             qs.append("Anchored intent is still ambiguous: " + intent.clarifying_question)
         return qs
@@ -208,11 +238,14 @@ class ExportService:
         sel = [s for s in self._gather(graph, path) if s.node.type != NodeType.CENTER]
         source_urls, confidence_labels, open_qs, risks = [], [], [], []
         for s in sel:
-            confidence_labels.append(f"{s.node.label}: {_band(s.node.confidence)} ({s.node.confidence})")
+            # Key name kept for output-contract stability; carries no confidence value in Phase 0.
+            confidence_labels.append(f"{s.node.label}: hypothesis — {len(s.evidence)} evidence card(s)")
             source_urls += s.urls
-            if s.node.status == NodeStatus.HYPOTHESIS:
-                open_qs.append(f"Validate hypothesis: {s.node.label}")
-                risks.append(f"{s.node.label} is reasoning-only; unverified.")
+            # Unconditional: every direction renders as _[hypothesis]_, so every direction
+            # owes a validation open-question. Gating this on NodeStatus.HYPOTHESIS made a
+            # SOURCED node render as a hypothesis while contributing none.
+            open_qs.append(f"Validate hypothesis: {s.node.label}")
+            risks.append(f"{s.node.label} is an unvalidated hypothesis.")
         contract = {
             "original_prompt": intent.summary,
             "anchored_intent": intent.keywords,
@@ -220,9 +253,13 @@ class ExportService:
             "evidence_summary": [c.summary for c in graph.evidence],
             "open_questions": open_qs,
             "risks_unknowns": risks,
-            "recommended_next_step": "Pursue the highest-confidence sourced direction; "
-                                     "validate hypotheses before relying on them.",
-            "source_urls": sorted(set(source_urls)),
+            "recommended_next_step": "Validate these hypotheses against primary sources "
+                                     "before relying on them.",
+            # Same substitution the markdown gets: a machine consumer of the contract must
+            # not be handed a seeded fixture as though it were a citation. Real URLs pass
+            # through byte-for-byte. Phase 0 display/egress substitution — Phase 1's
+            # provenance model replaces it; this is string rewriting, not a guarantee.
+            "source_urls": sorted({_render_source(u) for u in source_urls}),
             "confidence_labels": confidence_labels,
         }
         renderer = {
@@ -241,7 +278,7 @@ class ExportService:
     # --- renderers ---
     def _evidence_lines(self, s: _Selected) -> list[str]:
         out = [f"  - _Evidence ({c.claim_type.value}):_ {c.summary}" for c in s.evidence]
-        out += [f"  - _Source:_ {u}" for u in s.urls]
+        out += [f"  - _Source:_ {_render_source(u)}" for u in s.urls]
         if not s.evidence:
             out.append("  - _Reasoning-only — labeled hypothesis, not presented as fact._")
         return out
@@ -254,7 +291,7 @@ class ExportService:
     def _research_brief(self, intent, sel, contract):
         L = self._header(intent, "Research Brief") + ["## Selected directions", ""]
         for s in sel:
-            L.append(f"### {s.node.label}  _[{s.node.status.value}, {_band(s.node.confidence)}]_")
+            L.append(f"### {s.node.label}  _[hypothesis]_")
             if s.edge:
                 L += [f"- **Why it exists:** {s.edge.rationale}",
                       f"- **Why pursue:** {s.edge.why_pursue}"]
@@ -273,13 +310,13 @@ class ExportService:
               "## User stories"]
         for i, s in enumerate(sel, 1):
             L.append(f"- **US{i}** — As a builder, I want \"{s.node.label}\" "
-                     f"so that I can act on the anchored intent. _[{s.node.status.value}]_")
+                     f"so that I can act on the anchored intent. _[hypothesis]_")
         L += ["", "## Requirements"]
         for i, s in enumerate(sel, 1):
             L.append(f"- **FR-{i:03d}**: System MUST support — {s.edge.rationale if s.edge else s.node.label}")
         L += ["", "## Success metrics",
               "- Direction validated with ≥1 source before build.",
-              "- Confidence band ≥ Medium for any built item.", ""]
+              "- No item built on an unvalidated hypothesis.", ""]
         return "\n".join(L + self._tail(contract))
 
     def _product_epic(self, intent, sel, contract):
@@ -287,7 +324,7 @@ class ExportService:
         L += [f"**Epic:** {intent.keywords[0].title()} exploration → shippable directions", "",
               "## Child stories"]
         for i, s in enumerate(sel, 1):
-            L += [f"- **Story {i}: {s.node.label}**  _[{s.node.status.value}, {_band(s.node.confidence)}]_",
+            L += [f"- **Story {i}: {s.node.label}**  _[hypothesis]_",
                   f"  - Acceptance: direction is validated and demoable.",
                   *self._evidence_lines(s)]
         return "\n".join(L + [""] + self._tail(contract))
@@ -299,7 +336,7 @@ class ExportService:
                   f"- **Hypothesis:** {s.edge.why_pursue if s.edge else s.node.label}",
                   "- **Method:** smallest test that could falsify it.",
                   "- **Metric:** signal that the direction is worth pursuing.",
-                  f"- **Status of basis:** {s.node.status.value}", ""]
+                  f"- **Status of basis:** hypothesis", ""]
         return "\n".join(L + self._tail(contract))
 
     def _reading_list(self, intent, sel, contract):
@@ -310,27 +347,31 @@ class ExportService:
                 any_src = True
                 L.append(f"- **{c.claim_type.value}** — {c.summary}")
             for u in s.urls:
-                L.append(f"  - {u}")
+                L.append(f"  - {_render_source(u)}")
         if not any_src:
-            L.append("- (No sourced material yet — directions are reasoning-only hypotheses.)")
+            L.append("- (No evidence cards yet — directions are reasoning-only hypotheses.)")
         return "\n".join(L + [""] + self._tail(contract))
 
     def _impl_backlog(self, intent, sel, contract):
         L = self._header(intent, "Implementation Backlog (draft)")
         for i, s in enumerate(sel, 1):
-            pri = "P1" if s.node.status == NodeStatus.SOURCED else "P2"
-            L.append(f"- [{pri}] {s.node.label}  _[{s.node.status.value}, {_band(s.node.confidence)}]_"
+            pri = "P2"   # uniform in Phase 0; prioritisation waits on Phase 1 provenance
+            L.append(f"- [{pri}] {s.node.label}  _[hypothesis]_"
                      f" — {s.edge.why_pursue if s.edge else ''}")
         return "\n".join(L + [""] + self._tail(contract))
 
     def _tail(self, contract) -> list[str]:
         oq = [f"- {q}" for q in contract["open_questions"]] or ["- (none)"]
         rk = [f"- {r}" for r in contract["risks_unknowns"]] or ["- (none)"]
-        su = [f"- {u}" for u in contract["source_urls"]] or ["- (none)"]
+        # export() already substituted and deduped these, and _render_source is idempotent
+        # (the disclosure sentence is not a URL, so a second pass leaves it alone). Both
+        # calls stay as belt-and-braces for any caller that hands _tail a raw contract.
+        su = list(dict.fromkeys(f"- {_render_source(u)}" for u in contract["source_urls"])) \
+            or ["- (none)"]
         cl = [f"- {c}" for c in contract["confidence_labels"]] or ["- (none)"]
         return ["## Open questions", *oq, "",
                 "## Risks & unknowns", *rk, "",
-                "## Confidence", *cl, "",
+                "## Evidence status", *cl, "",
                 "## Recommended next step", contract["recommended_next_step"], "",
                 "## Sources", *su]
 
@@ -352,6 +393,15 @@ class ExportService:
 
 
 # ---------------- helpers ----------------
+def _render_source(url: str) -> str:
+    """Render a source URL, unless it points at the seeded demo corpus (see
+    _FIXTURE_HOST) — a fixture presented as a citation is fabricated provenance.
+    Idempotent: FIXTURE_SOURCE_TEXT is not a URL and passes through unchanged."""
+    host = url.split("://", 1)[-1].split("/", 1)[0].split("@")[-1].split(":")[0].lower()
+    return FIXTURE_SOURCE_TEXT if (host == _FIXTURE_HOST or
+                                   host.endswith("." + _FIXTURE_HOST)) else url
+
+
 def _clean(s: str) -> str:
     return "".join(ch.lower() if ch.isalnum() or ch.isspace() else " " for ch in s)
 
@@ -366,7 +416,3 @@ def _distance(a: str, b: str) -> float:
         return 1.0
     jac = len(ta & tb) / len(ta | tb)
     return 1.0 - jac
-
-
-def _band(conf: float) -> str:
-    return "High" if conf >= 0.66 else "Medium" if conf >= 0.4 else "Low"

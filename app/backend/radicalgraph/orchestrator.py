@@ -304,12 +304,15 @@ class Orchestrator:
             g = self.store.graphs.get(p.graph_id)
             nodes = {n.id: n for n in g.nodes} if g else {}
             sel = [nodes[n] for n in p.node_sequence if n in nodes and nodes[n].type.value != "center"]
-            confs = [n.confidence for n in sel] or [0.0]
+            sel_ids = {n.id for n in sel}
+            ev = {eid for e in (g.edges if g else []) if e.target in sel_ids for eid in e.evidence_ids}
+            # Phase 0 trust-strip: avg_confidence (fabricated scalar) and sourced (unearned
+            # provenance claim) dropped; real provenance lands in Phase 1. Every non-center
+            # node is presented as a hypothesis, so that count is the whole selection.
             rows.append({
                 "path_id": pid,
                 "labels": [n.label for n in sel],
-                "avg_confidence": round(sum(confs) / len(confs), 2),
-                "sourced": sum(1 for n in sel if n.status.value == "sourced"),
-                "hypothesis": sum(1 for n in sel if n.status.value == "hypothesis"),
+                "hypothesis": len(sel),
+                "evidence_count": len(ev),
             })
         return rows
