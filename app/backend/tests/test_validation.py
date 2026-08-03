@@ -1,7 +1,7 @@
 """Phase 6 — validation against success criteria (tasks T080–T085).
 
 Machine-checkable here: SC-001 (T080), SC-002 (T081), SC-003 (T082), SC-005 (T084),
-plus the T076 WORM audit sink. SC-004 (unaided user < 3 min path→brief) and SC-006
+plus the T076 append-only audit sink. SC-004 (unaided user < 3 min path→brief) and SC-006
 (≥70% of users find a direction) require human studies and are validated manually —
 see tasks.md Phase 6 notes.
 """
@@ -10,7 +10,7 @@ import tempfile
 import time
 
 import pytest
-from radicalgraph.audit import AuditLog, WormFileSink
+from radicalgraph.audit import AuditLog, ChainedAuditLog
 from radicalgraph.orchestrator import Orchestrator
 from radicalgraph.models import NodeStatus, NodeType
 
@@ -80,11 +80,11 @@ def test_sc005_no_unsourced_claim_presented_as_fact(orc):
             assert eid in cards, f"dangling evidence ref {eid}"
 
 
-# ---- T076 / Art. X: WORM sink persists the chain and detects tamper ----
-def test_worm_sink_persists_and_detects_tamper():
+# ---- T076 / Art. X: append-only sink persists the chain and detects tamper ----
+def test_chained_audit_log_persists_and_detects_tamper():
     with tempfile.TemporaryDirectory() as d:
         path = os.path.join(d, "audit.jsonl")
-        log = AuditLog(sink=WormFileSink(path, retention_days=365))
+        log = AuditLog(sink=ChainedAuditLog(path, retention_days=365))
         log.record(actor="user", user_action="prompt_intake")
         log.record(actor="system", user_action="intent_anchored")
         assert os.path.exists(path)

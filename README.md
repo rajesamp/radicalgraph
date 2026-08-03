@@ -28,7 +28,7 @@ RadicalGraph/
 │       └── constitution.md               ← 14 articles incl. agentic-security (v1.1.0)
 ├── security/
 │   ├── threat-model.md                   ← STRIDE + 4 agentic threat classes (council-informed)
-│   ├── supply-chain-policy.md            ← release-gating CI policy (SLSA L3, cosign, MCP pinning, WORM)
+│   ├── supply-chain-policy.md            ← TARGET policy (SLSA L3, cosign, MCP pinning, WORM) — gates nothing today
 │   └── god-mode-conformance.md           ← SENTINEL 5-Principles / M0–M4 conformance audit
 └── specs/
     └── 001-research-to-graph/
@@ -52,26 +52,35 @@ RadicalGraph/
 | `plan` | `plan.md` | ✅ drafted |
 | `tasks` | `tasks.md` | ✅ drafted |
 | `analyze` | `analyze.md` | ✅ **APPROVED** (Rev 2) — all blockers closed |
-| `implement` | tasks.md Phases 1–5 | ✅ **implemented** (`app/` backend + frontend, `deploy/` + CI gates) |
+| `implement` | tasks.md Phases 1–4 | ✅ **implemented** (`app/` backend + frontend) |
+| `implement` | tasks.md Phase 5 | ❌ **not delivered** (supply-chain gates unbuilt — see below) |
 | `validate` | tasks.md Phase 6 | 🟡 automated SCs pass (`tests/test_validation.py`); SC-004/SC-006 user studies pending |
 
 **Web UI name**: **RadicalGraph** (decided; GenAIdea retired — see `branding/name-collision-review.md`).
 
-## Status: IMPLEMENTED — Phases 0–5 complete, automated validation passing
+## Status: Phases 0–4 implemented; Phase 5 (supply chain) not delivered
 
-Implementation is done (see `specs/001-research-to-graph/tasks.md` for the per-task map):
+Per-task map in `specs/001-research-to-graph/tasks.md`:
 
 1. ✅ **Phases 0–4**: PAIR loop backend (`app/backend/radicalgraph/`), three-panel frontend
    (`app/frontend/`), exports, safety hardening, persistence — **52/52 tests pass**
    (`python3 app/backend/run_tests.py`, zero-dependency runner).
-2. ✅ **Phase 5**: distroless digest-gated `deploy/Dockerfile`, dedicated service account,
-   CI gates in `.github/workflows/deploy-cloudrun.yml` (SBOM, Grype, cosign, SLSA
-   provenance, verify-before-deploy), WORM audit sink (`audit.WormFileSink`).
+2. ❌ **Phase 5 (supply chain)**: **not delivered.** What exists is the written policy
+   (`security/supply-chain-policy.md`, status: draft) and a `deploy/` directory that has
+   never been deployed. Specifically: the CI workflow was drafted, never completed a green
+   run, and is now archived unrun at `deploy/archived-workflows/deploy-cloudrun.yml`, so no
+   SBOM/Grype/cosign/SLSA/verify-before-deploy gate runs anywhere; `deploy/Dockerfile` uses
+   a distroless runtime but its base images are **not** digest-pinned (two literal `TODO`
+   lines); the least-privilege runtime service account exists only as a manifest in
+   `deploy/service.yaml`; and no artifact from this repo has ever been signed, SBOM'd, or
+   attested — there has been no release. The audit sink (`audit.ChainedAuditLog`) is
+   append-only and HMAC-chained, **not** WORM: there is no storage-layer object lock, its
+   HMAC key is process-ephemeral, and it is not wired to durable storage.
 3. 🟡 **Phase 6**: SC-001/002/003/005 validated in `tests/test_validation.py`;
    SC-004 and SC-006 need moderated user studies before GA.
 
-Remaining pre-GA work: user-study validation (T083/T085) and resolving the Dockerfile
-digest-pin TODOs against a real registry.
+Remaining pre-GA work: user-study validation (T083/T085) and the whole of Phase 5 above —
+starting with the Dockerfile digest-pin TODOs against a real registry.
 
 **Standing external dependency (not a code blocker):** `.dr` research — DR-01 trademark
 clearance required before *public launch*, not before Phase 1.

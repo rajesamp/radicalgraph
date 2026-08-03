@@ -34,6 +34,16 @@ spec:
               cpu: "1"
               memory: 512Mi
           env:
+            # Cloud Run's ingress cannot reach a loopback bind, and __main__ defaults to
+            # 127.0.0.1 — without HOST the startup probe fails and the revision never
+            # serves. Also set as ENV in deploy/Dockerfile, which is what actually
+            # guarantees it (deploy.sh / cloudbuild.yaml use `gcloud run deploy` and never
+            # apply this manifest); the duplicate here documents the requirement for anyone
+            # reading the service spec. Safe because auth is enforced in this environment
+            # (AUTH_DISABLED is never set) and __main__ exits 2 on a non-loopback bind
+            # whenever the auth bypass is active — the guard is what makes it safe.
+            - name: HOST
+              value: "0.0.0.0"
             - name: FRONTEND_DIR
               value: /app/frontend
             # Whole connection string (user/pass/host) lives in Secret Manager, not here in

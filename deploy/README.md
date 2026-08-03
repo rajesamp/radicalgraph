@@ -1,9 +1,20 @@
 # RadicalGraph — Cloud Run deployment
 
+> ## Status: DEFERRED — nothing here has ever been deployed
+>
+> The hosted Cloud Run path is **not** the current direction (see `HANDOVER.md`). The gated
+> CI workflow this document describes never completed a green run and has been archived,
+> unrun, to `deploy/archived-workflows/deploy-cloudrun.yml` — it is no longer under
+> `.github/workflows/`, so it does not execute. No image from this repo has ever been
+> signed, SBOM'd, or attested, and `deploy/Dockerfile`'s base images are still floating
+> tags with `TODO` digest pins. Everything below is a **target**, kept for whoever picks
+> the path back up — not a description of what runs today.
+
 Hosts the **full app** (FastAPI backend + served UI) on a managed container platform with a
-public URL. This is the real product, not the static demo. Aligns with the constitution's
-supply-chain policy (Art. IX): distroless image, SBOM, cosign signing, SLSA provenance,
-least-privilege runtime identity.
+public URL. This is the real product, not the static demo. The intent is to meet the
+constitution's supply-chain policy (Art. IX) — distroless image, SBOM, cosign signing, SLSA
+provenance, least-privilege runtime identity — **none of which is implemented or enforced
+today**; see `security/supply-chain-policy.md` for that target policy.
 
 ## Can Claude run this for me?
 
@@ -28,10 +39,14 @@ builds via Cloud Build (`deploy/cloudbuild.yaml`), deploys, and prints the publi
 > Build context is the **repo root** (the Dockerfile lives in `deploy/`). Run the commands
 > from the repo root so `app/backend` and `app/frontend` are in context.
 
-### B. GitHub Actions on every push (the hardened, gated path)
-`.github/workflows/deploy-cloudrun.yml` runs tests → builds → **SBOM (Syft)** → **vuln scan
-(Grype, blocks on Critical)** → push → **cosign sign** → **SLSA provenance** → verify →
-deploy the **digest-pinned** image. Any failed gate blocks the deploy (Art. IX).
+### B. GitHub Actions on every push (the hardened, gated path — TARGET, not implemented)
+**This pipeline does not exist.** The draft at `deploy/archived-workflows/deploy-cloudrun.yml`
+was *intended* to run tests → build → **SBOM (Syft)** → **vuln scan (Grype, blocking on
+Critical)** → push → **cosign sign** → **SLSA provenance** → verify → deploy the
+**digest-pinned** image, with any failed gate blocking the deploy (Art. IX). It never ran
+green and it is no longer under `.github/workflows/`, so none of those gates run. Reviving
+it means restoring the file to `.github/workflows/`, doing the WIF setup below, pinning the
+base-image digests, and then proving each gate actually fires.
 
 **One-time WIF setup** (no long-lived keys) — run on your machine:
 ```bash
@@ -109,10 +124,12 @@ cd app/backend && pip install -r requirements.txt && python3 -m radicalgraph
 
 ## Files
 - `Dockerfile` — two-stage, distroless runtime, nonroot, `python -m radicalgraph` (reads `$PORT`).
+  Base images are **not** digest-pinned yet — two `TODO` lines mark where the digests go.
 - `service.yaml` — Knative manifest (least-priv SA, scale-to-zero).
 - `deploy.sh` — manual one-command deploy.
 - `cloudbuild.yaml` — Cloud Build build+push+deploy.
-- `../.github/workflows/deploy-cloudrun.yml` — gated CI/CD release pipeline.
+- `archived-workflows/deploy-cloudrun.yml` — the drafted gated CI/CD release pipeline,
+  archived and inert (it is not under `.github/workflows/`, so GitHub never runs it).
 - `../.dockerignore` — keeps specs/tests/site out of the image.
 
 ## What gets exposed

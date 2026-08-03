@@ -2,7 +2,9 @@
 
 Each entry stores HMAC(prev_hash || entry_json). Any deletion/edit of a single entry
 breaks the chain and is detectable via verify_chain(). No raw secrets are stored.
-WORM backing (object-lock) is a deployment concern; this is the in-process writer.
+This is tamper-EVIDENT, not write-once: nothing here prevents the log file being
+truncated, rewritten or deleted. Real WORM means storage-layer object lock (S3 Object
+Lock / GCS Bucket Lock), which is a deployment concern and is not implemented.
 """
 from __future__ import annotations
 import hmac
@@ -24,14 +26,17 @@ def _redact(obj):
     return obj
 
 
-class WormFileSink:
-    """WORM-capable persistent sink (T076, Art. X / clarify Q10).
+class ChainedAuditLog:
+    """Append-only, HMAC hash-chained file sink (T076, Art. X / clarify Q10).
 
-    Entries are appended as JSONL via O_APPEND and never rewritten in place —
-    the hash chain makes any out-of-band edit detectable on replay. A retention
-    horizon is stamped into a sidecar manifest on first write; true object-lock
-    (S3 Object Lock / GCS bucket lock) is applied at the storage layer in deploy,
-    this sink produces the lock-compatible artifact.
+    Entries are appended as JSONL via O_APPEND and never rewritten in place by this
+    class, so an out-of-band edit breaks the hash chain and is detectable on replay.
+    That makes the log tamper-EVIDENT, not write-once: anything with filesystem access
+    can still truncate, rewrite or delete the file, and this class cannot stop it or
+    recover from it. Write-once (WORM) semantics require storage-layer object lock
+    (S3 Object Lock / GCS Bucket Lock) at deploy time and are NOT provided here.
+    The retention horizon stamped into the sidecar manifest on first write is a record
+    of intent only; nothing enforces it.
     """
 
     def __init__(self, path: str, retention_days: int = 365):
@@ -58,10 +63,22 @@ class WormFileSink:
             return [json.loads(line) for line in f if line.strip()]
 
 
+# Deprecated alias: the old name claimed WORM, the mechanism is append-only.
+WormFileSink = ChainedAuditLog
+
+
 class AuditLog:
+    """In-process HMAC hash-chained audit trail.
+
+    When no key is supplied the HMAC key is os.urandom(32) and is never persisted, so
+    it is process-ephemeral: entries written by an earlier process CANNOT be verified
+    after a restart, and verification therefore attests only to this process's own
+    writes. Persistent key management (KMS/HSM) is not implemented.
+    """
+
     GENESIS = "0" * 64
 
-    def __init__(self, key: bytes | None = None, sink: WormFileSink | None = None):
+    def __init__(self, key: bytes | None = None, sink: ChainedAuditLog | None = None):
         # In production the key lives in a KMS/HSM; here it is per-process.
         self._key = key or os.urandom(32)
         self.entries: list[dict] = []
@@ -96,13 +113,19 @@ class AuditLog:
         return entry
 
     def verify_sink(self) -> bool:
-        """Replay the persisted WORM file against the chain (tamper check)."""
+        """Replay the persisted file against the in-memory chain (tamper check)."""
         if self._sink is None:
             return True
         persisted = self._sink.load_entries()
         return persisted == self.entries and self.verify_chain()
 
     def verify_chain(self) -> bool:
+        """Recompute the chain over self.entries.
+
+        Only attests to entries this process wrote: with the default ephemeral key
+        there is no way to re-derive the HMAC for entries persisted by a previous
+        process, so a restart makes older entries unverifiable rather than valid.
+        """
         prev = self.GENESIS
         for e in self.entries:
             body = {k: v for k, v in e.items() if k not in ("prev_hash", "hash")}
