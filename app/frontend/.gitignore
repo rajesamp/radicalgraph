@@ -1,0 +1,3 @@
+# Frontend test harness deps. The lockfile IS committed (tests/package-lock.json);
+# only the installed tree is ignored.
+tests/node_modules/

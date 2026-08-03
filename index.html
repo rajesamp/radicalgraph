@@ -6,14 +6,14 @@
 <meta name="description" content="Turn a vague prompt into a researched concept graph of adjacent and radical possibilities.">
 <style>
   :root{--bg:#0b0e1a;--panel:#141a2e;--panel2:#1b2238;--line:#2a3252;--ink:#e8ecf7;
-    --muted:#8b96b8;--accent:#6ea8fe;--near:#39d6c4;--mid:#f6c453;--radical:#ff6b9d;--hyp:#b98bff;--review:#ff9f43;}
+    --muted:#8b96b8;--accent:#6ea8fe;--radical:#ff6b9d;--hyp:#b98bff;}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    background:radial-gradient(1200px 700px at 30% -10%,#16203f,var(--bg) 60%);color:var(--ink);height:100vh;overflow:hidden}
+    background:radial-gradient(1200px 700px at 30% -10%,#16203f,var(--bg) 60%);color:var(--ink);height:100vh;overflow:hidden;display:flex;flex-direction:column}
   header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
   header h1{font-size:17px;margin:0}.tag{color:var(--radical);font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
   .badge{margin-left:auto;font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 10px}
-  .grid{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:1fr 140px;height:calc(100vh - 50px)}
+  .grid{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:1fr 140px;flex:1;min-height:0}
   .left{grid-row:1/3;border-right:1px solid var(--line);padding:14px;overflow-y:auto}
   .center{position:relative;overflow:hidden}
   .right{grid-row:1/3;border-left:1px solid var(--line);padding:14px;overflow-y:auto}
@@ -28,9 +28,9 @@
   .intent{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;font-size:13px;line-height:1.5}
   svg{width:100%;height:100%}.nodeLabel{font-size:10px;fill:var(--ink);pointer-events:none}.centerLabel{font-size:11px;font-weight:700;fill:#fff;pointer-events:none}.node{cursor:pointer}
   .empty{color:var(--muted);font-size:12px;line-height:1.6}.lbl{font-size:14px;font-weight:700;margin-bottom:4px}
+  .banner{margin:0;padding:9px 18px;border-bottom:1px solid var(--line);background:var(--panel2);line-height:1.5}
   .meta{font-size:12px;color:var(--muted);margin:5px 0}.meta b{color:var(--ink)}
   .pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:20px;font-weight:700}
-  .bar{height:6px;border-radius:4px;background:var(--panel2);margin:4px 0 8px;overflow:hidden}.bar i{display:block;height:100%}
   .legend{position:absolute;bottom:8px;left:12px;font-size:10px;color:var(--muted);background:rgba(20,26,46,.7);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
   .trayitem{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:4px;font-size:12px}
@@ -42,6 +42,11 @@
 <body>
 <header><h1>RadicalGraph</h1><span class="tag">Explore the radicals</span>
   <span class="badge">static demo · runs in your browser · no backend</span></header>
+<div class="banner meta"><b>This is a static offline demo. Nothing here is research output.</b>
+  The graph, the “evidence” cards and the exported artifacts are generated in your browser from a
+  small set of hard-coded fixtures. No search, retrieval or model call is performed, no document is
+  read, and none of the sources shown are real — the <code>example.org</code> links in the fixture
+  data are placeholders, not citations. Treat everything on this page as an interface mock-up.</div>
 <div class="grid">
   <div class="left">
     <h2>Prompt</h2>
@@ -55,19 +60,19 @@
     </div>
     <h2>Exploration</h2>
     <button class="ghost" id="btnUndo" onclick="undo()" disabled>↶ Undo</button>
-    <div class="meta" style="margin-top:10px">This is the public demo. The full app (live
-      research, audit log, SENTINEL tool-broker) runs as a backend — see the repo.</div>
+    <div class="meta" style="margin-top:10px">This is the public demo. The full app is a
+      Python backend in the repo: a SENTINEL tool-broker and an HMAC-chained tamper-evident
+      audit log, plus live web research that is opt-in — it needs an API key and is off by
+      default, so the backend ships a seeded offline corpus too. See the repo.</div>
   </div>
   <div class="center">
     <svg id="svg" viewBox="0 0 760 540" preserveAspectRatio="xMidYMid meet"></svg>
     <div class="legend">
-      <div><span class="dot" style="background:var(--near)"></span>Adjacent (ring 1)</div>
-      <div><span class="dot" style="background:var(--radical)"></span>Radical (ring 2)</div>
-      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis (unsourced)</div>
+      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis — colour carries no trust signal</div>
     </div>
   </div>
   <div class="right"><h2>Evidence &amp; rationale</h2>
-    <div id="detail"><div class="empty">Enter a prompt → Analyze → approve the intent → explore the graph. Click an edge for rationale, confidence, evidence; Pursue to go deeper.</div></div>
+    <div id="detail"><div class="empty">Enter a prompt → Analyze → approve the intent → explore the graph. Click a node for rationale and evidence; Pursue to go deeper.</div></div>
   </div>
   <div class="tray"><h2>Saved paths · export</h2><div id="trayitems"></div>
     <select id="atype" style="width:auto;display:inline-block">
@@ -80,27 +85,55 @@
 <script>
 // ---- In-browser RadicalGraph engine (faithful to the backend pipeline, mocked sources) ----
 const $=id=>document.getElementById(id);
+// DOM builders — all model/user text enters the page via textContent, never as markup.
+const el=(tag,cls,txt)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;};
+const metaRow=(label,val)=>{const d=el("div","meta");d.appendChild(el("b",null,label));d.appendChild(document.createTextNode(" "+val));return d;};
+const clear=n=>{while(n.firstChild)n.removeChild(n.firstChild);};
+// CORPUS urls are demo fixtures, not citations — never rendered as links.
+const FIXTURE_NOTE="seeded demo fixture — not a real source";
 const STOP=new Set("the a an of to for and or in on with my our your make better more how why what ways way improve increase reduce help me i we us into around about be is are can do does should could would will it this that these those as at by".split(" "));
-// seeded AI-security corpus -> some directions are "sourced", the rest stay "hypothesis"
+// Seeded AI-security corpus. A lens that names a key below can pick up one fixture card.
+// Whether a card attached is recorded NOWHERE on the node: no field, no colour, no badge.
+// It reaches the page only as the card count and the card list in the detail panel, which
+// is the evidence itself being shown, not a grade derived from it.
 const CORPUS={
- "identity":["Workload identities reduce blast radius vs static keys.","https://example.org/identity",0.85,"fact"],
- "injection":["Untrusted retrieved content can steer tool selection before any guard fires.","https://example.org/injection",0.9,"fact"],
- "metadata":["169.254.169.254 turns local compromise into cloud-account compromise.","https://example.org/metadata",0.88,"fact"],
- "supply":["Install-time execution runs before any runtime guard.","https://example.org/supply",0.86,"fact"],
- "least":["Per-service accounts + default-deny egress contain agent compromise.","https://example.org/least-priv",0.8,"interpretation"],
- "audit":["HMAC-chained WORM logs make tampering detectable.","https://example.org/audit",0.78,"interpretation"],
- "egress":["Allowlisted domains can still be covert channels.","https://example.org/egress",0.79,"interpretation"]};
+ "identity":["Workload identities reduce blast radius vs static keys.","https://example.org/identity","fact"],
+ "injection":["Untrusted retrieved content can steer tool selection before any guard fires.","https://example.org/injection","fact"],
+ "metadata":["169.254.169.254 turns local compromise into cloud-account compromise.","https://example.org/metadata","fact"],
+ "supply":["Install-time execution runs before any runtime guard.","https://example.org/supply","fact"],
+ "least":["Per-service accounts + default-deny egress contain agent compromise.","https://example.org/least-priv","interpretation"],
+ "audit":["HMAC-chained WORM logs make tampering detectable.","https://example.org/audit","interpretation"],
+ "egress":["Allowlisted domains can still be covert channels.","https://example.org/egress","interpretation"]};
+// Lens table: [label, CORPUS key or null]. It used to carry two more columns, `ring` and
+// `novelty_class`, copied onto every node. Both are gone.
+//
+// An earlier round kept `ring` and argued that because the inner orbit mixes lenses that can
+// take a card with one that never can, "the picture cannot be read off". That conclusion did
+// not follow from its premise. Every ring-2 lens had key=null, so ring 2 implied no card by
+// construction: the OUTER drawn band was a guaranteed-evidence-free set of six directions,
+// legible at a glance with no click, and the detail panel then printed "ring 2" in words.
+// Half the picture being readable is enough to be a disclosure.
+//
+// `novelty_class` went with it. It is an epistemic label about a direction, which Phase 0's
+// "every direction is an unvalidated hypothesis" position retracts on its own, and it was
+// perfectly correlated with `ring` in this table besides.
+//
+// What remains is lens identity: this fixed table decides which lenses name a CORPUS key, and
+// the node label states the lens. That residue is a property of a seeded fixture table — the
+// thing a real corpus replaces — and it is already fully visible in the label, so removing
+// the two fields withheld nothing that was ever hidden. Layout is now chosen from node INDEX
+// alone (see buildGraph), the same rule api._wire_graph uses for `layout_orbit`.
 const LENSES=[
- ["Invert the core assumption",2,"contrarian",0.6,null],
- ["Borrow from biology / swarms",2,"surprising",0.55,null],
- ["Remove the hardest constraint",2,"surprising",0.6,null],
- ["Steal a mechanic from an adjacent industry",1,"adjacent",0.7,null],
- ["Project ten years forward",2,"speculative",0.5,null],
- ["Turn the scarce resource into a market",2,"surprising",0.55,null],
- ["Least-privilege identity first",1,"adjacent",0.75,"least"],
- ["Default-deny egress + metadata isolation",1,"adjacent",0.78,"egress"],
- ["Tamper-evident audit by design",1,"adjacent",0.72,"audit"],
- ["Treat retrieved content as untrusted",1,"adjacent",0.8,"injection"]];
+ ["Invert the core assumption",null],
+ ["Borrow from biology / swarms",null],
+ ["Remove the hardest constraint",null],
+ ["Steal a mechanic from an adjacent industry",null],
+ ["Project ten years forward",null],
+ ["Turn the scarce resource into a market",null],
+ ["Least-privilege identity first","least"],
+ ["Default-deny egress + metadata isolation","egress"],
+ ["Tamper-evident audit by design","audit"],
+ ["Treat retrieved content as untrusted","injection"]];
 const EX=["How can AI agents improve cloud security?","Reduce prompt-injection risk in RAG pipelines","Harden the software supply chain for agents"];
 let INTENT=null,GRAPH=null,history=[],SAVED=[],savedNode=null;
 
@@ -109,72 +142,108 @@ const exEl=$("examples");EX.forEach(t=>{const s=document.createElement("span");s
 function distill(p){const w=p.toLowerCase().replace(/[^a-z0-9 ]/g," ").split(/\s+/).filter(x=>x.length>2&&!STOP.has(x));const seen=[];w.forEach(x=>{if(!seen.includes(x))seen.push(x);});return seen.slice(0,5);}
 function analyze(){
   const p=$("prompt").value.trim();if(!p)return;
-  let kw=distill(p),clar=null,conf=Math.min(.95,.4+.12*kw.length);
-  if(kw.length<3){clar="Your prompt is broad — what outcome, and in which domain?";kw=(kw.concat(["intent","scope","goal"])).slice(0,3);conf=Math.min(conf,.45);}
-  INTENT={summary:`Explore "${p}" by anchoring on its core: ${kw.join(", ")}.`,keywords:kw,confidence:+conf.toFixed(2),clar};
+  let kw=distill(p),clar=null;
+  if(kw.length<3){clar="Your prompt is broad — what outcome, and in which domain?";kw=(kw.concat(["intent","scope","goal"])).slice(0,3);}
+  INTENT={summary:`Explore "${p}" by anchoring on its core: ${kw.join(", ")}.`,keywords:kw,clar};
   $("intentBox").style.display="block";$("intent").textContent=INTENT.summary;
-  $("kw").innerHTML=kw.map(k=>`<span>${k}</span>`).join("");$("clarify").textContent=clar?("⚠ "+clar):"";
+  const kwEl=$("kw");clear(kwEl);kw.forEach(k=>kwEl.appendChild(el("span",null,k)));$("clarify").textContent=clar?("⚠ "+clar):"";
 }
-function blend(sq,corr,plaus){return +(.5*sq+.3*corr+.2*plaus).toFixed(2);}
 function buildGraph(intent){
   const q=intent.keywords.join(" ").toLowerCase();
-  const nodes=[{id:"c",type:"center",label:intent.keywords.join(" / "),ring:0,confidence:intent.confidence,status:"sourced"}];
+  // `isCenter` is structure, not a grade: it marks the anchor the user typed. It replaces the
+  // old type:"center" so that no node carries a `type` field a template literal could print.
+  const nodes=[{id:"c",isCenter:true,label:intent.keywords.join(" / "),layout_orbit:0}];
   const edges=[],evidence=[];
   LENSES.forEach((L,i)=>{
-    const [label,ring,nov,plaus,key]=L;
-    let eids=[],sq=0;
+    const [label,key]=L;
+    let eids=[];
     if(key&&(q.includes(key)|| (CORPUS[key]&&intent.keywords.some(k=>k.startsWith(key.slice(0,4)))))){
-      const [sum,url,quality,ctype]=CORPUS[key];const eid="e"+i;
-      evidence.push({id:eid,summary:sum,url,claim_type:ctype,confidence:quality});eids=[eid];sq=quality;
+      const [sum,url,ctype]=CORPUS[key];const eid="e"+i;
+      evidence.push({id:eid,summary:sum,url,claim_type:ctype});eids=[eid];
     }
-    const conf=blend(sq,eids.length?0.5:0,plaus);
-    const status=eids.length?"sourced":"hypothesis";
+    // The node keeps NO record of whether `eids` came back non-empty. Two fields used to
+    // encode exactly that here — a sourced-vs-hypothesis marker and a node kind derived from
+    // it — and nothing rendered either one, which is why they survived. They still sat in
+    // client state on a published page, one template literal from becoming a visible grade,
+    // and they are the same pair the API wire had to drop. The edge keeps `evidence_ids`,
+    // which IS the evidence rather than a grade computed from it.
+    // `layout_orbit` is a drawing radius and nothing else. Its ONLY input is this lens's
+    // position in LENSES: 1 + (i % 2), the same rule api._wire_graph applies to non-centre
+    // nodes. `key`, CORPUS, `eids`, the prompt and the keyword match cannot move it, so the
+    // two bands simply alternate around the circle. It replaces `ring`, which was a per-lens
+    // constant that split this table into "can never take a card" (2) and "might" (1) and so
+    // drew that split as a visible outer band.
+    //
+    // What that fixes, stated exactly: no band is evidence-free BY CONSTRUCTION any more.
+    // The four lenses that name a CORPUS key sit at indices 6,7,8,9, so orbit 1 holds two of
+    // them and orbit 2 holds the other two; each band is 2 fixture-capable + 3 not, for every
+    // prompt. Under `ring` the outer band was six lenses that could never take a card, for
+    // every prompt, with no click needed.
+    //
+    // What it does NOT fix, measured rather than assumed: for a PARTICULAR prompt a band can
+    // still come out holding zero backed nodes — "least privilege audit logging for agents"
+    // hits only `least` (index 6) and `audit` (index 8), both orbit 1, leaving radius 225
+    // with no evidence behind any of its five nodes. That is not a bit the radius adds. The
+    // radius is a fixed, evidence-blind function of the index, and the index is exactly what
+    // the node's own label states, so radius is a deterministic function of text already on
+    // screen. Reading "this band is empty" off the picture requires knowing which lenses name
+    // a CORPUS key, i.e. the lens-identity residue of a seeded fixture table, which the label
+    // carries with or without a layout. api._wire_graph's `layout_orbit` has the same
+    // property and it is accepted there for the same reason.
     const nid="n"+i;
-    nodes.push({id:nid,type:status==="sourced"?"adjacent":"hypothesis",label:`${label} for ${intent.keywords.slice(0,2).join(" ")}`,ring,novelty_class:nov,confidence:conf,status});
-    edges.push({source:"c",target:nid,rationale:`Apply the lens '${label.toLowerCase()}' to surface a non-obvious direction.`,why_pursue:eids.length?"Grounded in retrieved sources.":"Reasoning-only lead — validate before relying on it.",confidence:conf,evidence_ids:eids});
+    nodes.push({id:nid,label:`${label} for ${intent.keywords.slice(0,2).join(" ")}`,layout_orbit:1+(i%2)});
+    edges.push({source:"c",target:nid,rationale:`Apply the lens '${label.toLowerCase()}' to surface a non-obvious direction.`,why_pursue:"Reasoning-only lead — validate before relying on it.",evidence_ids:eids});
   });
   return {nodes,edges,evidence};
 }
 function expand(){history=[];GRAPH=buildGraph(INTENT);draw();}
-function colorFor(n){if(n.status==="needs_review")return"var(--review)";if(n.status==="hypothesis")return"var(--hyp)";return n.ring===2?"var(--radical)":"var(--near)";}
-function band(c){return c>=.66?"High":c>=.4?"Medium":"Low";}
+// Colour must not encode trust — every direction is a hypothesis, so they all share one
+// hue. The centre orb differs only because it is structure, not a trust grade.
+function colorFor(n){return n.isCenter?"var(--accent)":"var(--hyp)";}
 function draw(){
   const svg=$("svg"),NS="http://www.w3.org/2000/svg";svg.innerHTML="";const W=760,H=540,cx=W/2,cy=H/2;
-  const center=GRAPH.nodes.find(n=>n.type==="center"),others=GRAPH.nodes.filter(n=>n.type!=="center");
+  const center=GRAPH.nodes.find(n=>n.isCenter),others=GRAPH.nodes.filter(n=>!n.isCenter);
   const eByT={};GRAPH.edges.forEach(e=>eByT[e.target]=e);
-  others.forEach((n,i)=>{const a=(-90+i*360/others.length)*Math.PI/180,R=n.ring===2?225:148;n._x=cx+Math.cos(a)*R;n._y=cy+Math.sin(a)*R;
-    const ln=document.createElementNS(NS,"line");ln.setAttribute("x1",cx);ln.setAttribute("y1",cy);ln.setAttribute("x2",n._x);ln.setAttribute("y2",n._y);ln.setAttribute("stroke",colorFor(n));ln.setAttribute("stroke-opacity",".4");ln.setAttribute("stroke-width",1+n.confidence*2);svg.appendChild(ln);});
+  // Two radii, unchanged. The selector is `layout_orbit` — a function of node index only
+  // (buildGraph: 1 + i%2) — so which band a node lands in says nothing about its evidence.
+  others.forEach((n,i)=>{const a=(-90+i*360/others.length)*Math.PI/180,R=n.layout_orbit===2?225:148;n._x=cx+Math.cos(a)*R;n._y=cy+Math.sin(a)*R;
+    const ln=document.createElementNS(NS,"line");ln.setAttribute("x1",cx);ln.setAttribute("y1",cy);ln.setAttribute("x2",n._x);ln.setAttribute("y2",n._y);ln.setAttribute("stroke",colorFor(n));ln.setAttribute("stroke-opacity",".4");ln.setAttribute("stroke-width","2");svg.appendChild(ln);});
   const cc=document.createElementNS(NS,"circle");cc.setAttribute("cx",cx);cc.setAttribute("cy",cy);cc.setAttribute("r",52);cc.setAttribute("fill","#21305a");cc.setAttribute("stroke","var(--accent)");cc.setAttribute("stroke-width","2");svg.appendChild(cc);
   center.label.split(" / ").forEach((k,i,a)=>{const t=document.createElementNS(NS,"text");t.setAttribute("x",cx);t.setAttribute("y",cy-(a.length-1)*7+i*14+4);t.setAttribute("text-anchor","middle");t.setAttribute("class","centerLabel");t.textContent=k;svg.appendChild(t);});
   others.forEach(n=>{const g=document.createElementNS(NS,"g");g.setAttribute("class","node");
-    const c=document.createElementNS(NS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",25+n.confidence*8);c.setAttribute("fill",colorFor(n));c.setAttribute("fill-opacity",".18");c.setAttribute("stroke",colorFor(n));c.setAttribute("stroke-width","2");g.appendChild(c);
+    const c=document.createElementNS(NS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r","29");c.setAttribute("fill",colorFor(n));c.setAttribute("fill-opacity",".18");c.setAttribute("stroke",colorFor(n));c.setAttribute("stroke-width","2");g.appendChild(c);
     wrap(n.label,12).forEach((ln,k,a)=>{const t=document.createElementNS(NS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6+k*11+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g.appendChild(t);});
     g.onclick=()=>select(n,eByT[n.id]);svg.appendChild(g);});
 }
 function wrap(s,n){const w=s.split(" "),o=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>n){o.push(c.trim());c=x;}else c+=" "+x;});if(c.trim())o.push(c.trim());return o.slice(0,3);}
 function select(n,e){savedNode=n;const ev=(e.evidence_ids||[]).map(id=>GRAPH.evidence.find(x=>x.id===id)).filter(Boolean);
-  $("detail").innerHTML=`<div class="lbl">${n.label}</div>
-   <span class="pill" style="background:${colorFor(n)};color:#08101f">${n.status} · ${band(n.confidence)} (${n.confidence})</span>
-   <div class="bar"><i style="width:${Math.round(n.confidence*100)}%;background:${colorFor(n)}"></i></div>
-   <div class="meta"><b>Why it exists:</b> ${e.rationale}</div>
-   <div class="meta"><b>Why pursue:</b> ${e.why_pursue}</div>
-   <div class="meta"><b>Novelty:</b> ${n.novelty_class} · ring ${n.ring}</div>
-   <h2>Evidence</h2>${ev.length?ev.map(c=>`<div class="meta">• <b>${c.claim_type}:</b> ${c.summary} ${c.url?`<a href="${c.url}" style="color:var(--accent)">[src]</a>`:""}</div>`).join(""):'<div class="meta">Reasoning-only — labeled hypothesis, not presented as fact.</div>'}
-   <button onclick="savePath()">Save path ▸</button>
-   <button class="ghost" onclick="pursue('${n.id}')">Pursue ⟳</button>`;
+  const d=$("detail");clear(d);
+  d.appendChild(el("div","lbl",n.label));
+  const pill=el("span","pill","hypothesis");pill.style.background=colorFor(n);pill.style.color="#08101f";d.appendChild(pill);
+  d.appendChild(el("div","meta",ev.length?ev.length+" evidence card(s)":"no evidence — reasoning only"));
+  d.appendChild(metaRow("Why it exists:",e.rationale));
+  d.appendChild(metaRow("Why pursue:",e.why_pursue));
+  // The "Novelty: {novelty_class} · ring {ring}" row is gone, matching app/frontend/index.html.
+  // In this demo's fixture table every ring-2 lens named no CORPUS key, so the row spelled out
+  // in words what the outer drawn band already showed: this direction can carry no evidence.
+  d.appendChild(el("h2",null,"Evidence"));
+  if(ev.length)ev.forEach(c=>{const r=el("div","meta");r.appendChild(document.createTextNode("• "));r.appendChild(el("b",null,c.claim_type+":"));r.appendChild(document.createTextNode(" "+c.summary+" — "+FIXTURE_NOTE));d.appendChild(r);});
+  else d.appendChild(el("div","meta","Reasoning-only — labeled hypothesis, not presented as fact."));
+  const bSave=el("button",null,"Save path ▸");bSave.onclick=savePath;d.appendChild(bSave);
+  const bPursue=el("button","ghost","Pursue ⟳");bPursue.onclick=()=>pursue(n.id);d.appendChild(bPursue);
 }
 function pursue(nid){const n=GRAPH.nodes.find(x=>x.id===nid);history.push(GRAPH);
-  const sub={summary:`Explore "${n.label}".`,keywords:distill(n.label).concat(["scope"]).slice(0,5),confidence:.6,clar:null};
-  GRAPH=buildGraph(sub);draw();$("btnUndo").disabled=false;$("detail").innerHTML='<div class="empty">Re-anchored. Click an edge.</div>';}
+  const sub={summary:`Explore "${n.label}".`,keywords:distill(n.label).concat(["scope"]).slice(0,5),clar:null};
+  GRAPH=buildGraph(sub);draw();$("btnUndo").disabled=false;const d=$("detail");clear(d);d.appendChild(el("div","empty","Re-anchored. Click a node."));}
 function undo(){if(!history.length)return;GRAPH=history.pop();draw();if(!history.length)$("btnUndo").disabled=true;}
 function savePath(){if(!savedNode)return;SAVED.push(savedNode);const it=document.createElement("span");it.className="trayitem";it.textContent="◆ "+savedNode.label;$("trayitems").appendChild(it);$("btnExport").disabled=false;}
 function exportArtifact(){
   const n=SAVED[SAVED.length-1],e=GRAPH.edges.find(x=>x.target===n.id),ev=(e.evidence_ids||[]).map(id=>GRAPH.evidence.find(x=>x.id===id)).filter(Boolean);
   const t=$("atype").value;let out="";
-  const head=`# ${t==="spec"?"Feature Specification (draft)":t==="reading"?"Reading List":"Research Brief"}\n\n*Anchored intent:* ${INTENT.summary}\n*Keywords:* ${INTENT.keywords.join(", ")}\n`;
-  if(t==="reading"){out=head+"\n"+(ev.length?ev.map(c=>`- ${c.claim_type}: ${c.summary} ${c.url||""}`).join("\n"):"- (reasoning-only; no sourced material)");}
-  else if(t==="spec"){out=head+`\n## Problem statement\nBuilders need a path from the intent into an evidence-backed feature.\n## Goals\n- Deliver: ${n.label}\n## Non-goals\n- Generic brainstorming without evidence.\n## Requirements\n- FR-001: System MUST support — ${e.rationale}\n## Confidence\n- ${n.label}: ${band(n.confidence)} (${n.confidence})\n⚑ implementation-ready artifact — in the full app this requires human approval (Art. IV).`;}
-  else{out=head+`\n## Selected direction\n### ${n.label}  _[${n.status}, ${band(n.confidence)}]_\n- Why it exists: ${e.rationale}\n- Why pursue: ${e.why_pursue}\n`+(ev.length?ev.map(c=>`- Evidence (${c.claim_type}): ${c.summary} ${c.url||""}`).join("\n"):"- Reasoning-only — labeled hypothesis.")+`\n\n## Recommended next step\nPursue the highest-confidence sourced direction; validate hypotheses first.`;}
+  const head=`# ${t==="spec"?"Feature Specification (draft)":t==="reading"?"Reading List":"Research Brief"}\n\n> Generated by a static offline demo from hard-coded fixtures. No research was performed and no source cited below is real.\n\n*Anchored intent:* ${INTENT.summary}\n*Keywords:* ${INTENT.keywords.join(", ")}\n`;
+  if(t==="reading"){out=head+"\n"+(ev.length?ev.map(c=>`- ${c.claim_type}: ${c.summary} (${FIXTURE_NOTE})`).join("\n"):"- (reasoning-only; no material)");}
+  else if(t==="spec"){out=head+`\n## Problem statement\nBuilders need a path from the intent into a feature.\n## Goals\n- Deliver: ${n.label}\n## Non-goals\n- Generic brainstorming.\n## Requirements\n- FR-001: System MUST support — ${e.rationale}\n⚑ implementation-ready artifact — in the full app this requires human approval (Art. IV).`;}
+  else{out=head+`\n## Selected direction\n### ${n.label}  _[hypothesis]_\n- Why it exists: ${e.rationale}\n- Why pursue: ${e.why_pursue}\n`+(ev.length?ev.map(c=>`- Evidence (${c.claim_type}): ${c.summary} (${FIXTURE_NOTE})`).join("\n"):"- Reasoning-only — labeled hypothesis.")+`\n\n## Recommended next step\nValidate this lead before relying on it.`;}
   $("exportOut").style.display="block";$("exportOut").textContent=out;
 }
 </script>

@@ -13,6 +13,7 @@ NEVER be set in a deployed environment — `deploy/service.yaml` does not set it
 """
 from __future__ import annotations
 import os
+from typing import Optional
 from fastapi import Header, HTTPException
 
 _APP = None
@@ -20,7 +21,7 @@ DEV_UID = "dev-local-user"
 
 
 class CurrentUser:
-    def __init__(self, uid: str, email: str | None = None):
+    def __init__(self, uid: str, email: Optional[str] = None):
         self.uid = uid
         self.email = email
 
@@ -39,8 +40,14 @@ def _firebase_app():
     return _APP
 
 
-def get_current_user(authorization: str | None = Header(default=None)) -> CurrentUser:
-    """FastAPI dependency. Raises 401 on a missing/invalid/expired token."""
+def get_current_user(authorization: Optional[str] = Header(default=None)) -> CurrentUser:
+    """FastAPI dependency. Raises 401 on a missing/invalid/expired token.
+
+    `Optional[str]` rather than `str | None`: FastAPI resolves this dependency's signature
+    through pydantic at import time, and on the documented runner (`python3` = 3.9) the
+    PEP 604 form makes `import radicalgraph.api` raise TypeError. Same constraint as the
+    request models in api.py; the check itself is unchanged.
+    """
     if _dev_bypass_enabled():
         return CurrentUser(uid=DEV_UID, email="dev@localhost")
     if not authorization or not authorization.startswith("Bearer "):
@@ -58,7 +65,7 @@ def get_current_user(authorization: str | None = Header(default=None)) -> Curren
     return CurrentUser(uid=uid, email=email)
 
 
-def _record_login(uid: str, email: str | None) -> None:
+def _record_login(uid: str, email: Optional[str]) -> None:
     """Best-effort upsert of a User row (last_login_at) when DB persistence is enabled."""
     from . import db
     if not db.enabled():

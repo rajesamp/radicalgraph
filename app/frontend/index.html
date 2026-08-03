@@ -40,7 +40,6 @@
   .lbl{font-size:14px;font-weight:700;margin-bottom:4px}
   .meta{font-size:12px;color:var(--muted);margin:5px 0}.meta b{color:var(--ink)}
   .pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:20px;font-weight:700}
-  .bar{height:6px;border-radius:4px;background:var(--panel2);margin:4px 0 8px;overflow:hidden}.bar i{display:block;height:100%}
   .legend{position:absolute;bottom:8px;left:12px;font-size:10px;color:var(--muted);background:rgba(20,26,46,.7);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
   .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
   .trayitem{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:4px;font-size:12px}
@@ -84,16 +83,13 @@
   <div class="center">
     <svg id="svg" viewBox="0 0 760 560" preserveAspectRatio="xMidYMid meet"></svg>
     <div class="legend">
-      <div><span class="dot" style="background:var(--near)"></span>Adjacent (ring 1)</div>
-      <div><span class="dot" style="background:var(--radical)"></span>Radical (ring 2)</div>
-      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis (unsourced)</div>
-      <div><span class="dot" style="background:var(--review)"></span>Needs review (conflict/low-trust)</div>
+      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis — unsourced, Phase 0 shows no trust signal</div>
     </div>
   </div>
 
   <div class="right">
     <h2>Evidence &amp; rationale</h2>
-    <div id="detail"><div class="empty">Click any edge to inspect its rationale, confidence, evidence, and status. Use “Save path” then “Export brief”.</div></div>
+    <div id="detail"><div class="empty">Click any node to inspect its rationale, evidence, and status. Use “Save path” then “Export brief”.</div></div>
   </div>
 
   <div class="tray">
@@ -200,14 +196,18 @@ async function analyze(){
   const intent=await api(`/sessions/${SID}/anchor`,{method:"POST"});
   $("intentBox").style.display="block";
   $("intent").textContent=intent.summary;
-  $("kw").innerHTML=intent.keywords.map(k=>`<span>${k}</span>`).join("");
+  const kwEl=$("kw");kwEl.replaceChildren();intent.keywords.forEach(k=>{const s=document.createElement("span");s.textContent=k;kwEl.appendChild(s);});
   $("clarify").textContent=intent.clarifying_question?("⚠ "+intent.clarifying_question):"";
-  setStatus("intent ready · confidence "+intent.confidence);
+  setStatus("intent ready");
 }
 async function approveExpand(){
   setStatus("expanding…");
   await api(`/sessions/${SID}/anchor`,{method:"PUT",body:JSON.stringify({approved_by_user:true})});
-  GRAPH=await api(`/sessions/${SID}/expand`,{method:"POST"}); GID=GRAPH.graph_id;
+  // The serialized Graph keys its own id as `id` (models.Graph.id -> api._wire_graph, and
+  // contracts/api.md's Graph object). `graph_id` is only ever a key of the SSE `done` event
+  // and the pursue response, neither of which this client reads — GRAPH.graph_id was
+  // undefined, so savePath() posted to /graphs/undefined/paths and 404'd.
+  GRAPH=await api(`/sessions/${SID}/expand`,{method:"POST"}); GID=GRAPH.id;
   draw(GRAPH); setStatus(`graph ready · ${GRAPH.nodes.length-1} possibilities`);
 }
 const PALETTE={near:"#39d6c4",radical:"#ff6b9d",hyp:"#b98bff",review:"#ff9f43",accent:"#6ea8fe"};
@@ -216,7 +216,9 @@ function shade(hex,pct){const n=parseInt(hex.slice(1),16);
   const r=clamp((n>>16)+Math.round(2.55*pct)),g=clamp(((n>>8)&255)+Math.round(2.55*pct)),b=clamp((n&255)+Math.round(2.55*pct));
   return "#"+(1<<24|r<<16|g<<8|b).toString(16).slice(1);
 }
-function colorKeyFor(n){if(n.status==="needs_review")return"review";if(n.status==="hypothesis")return"hyp";return n.ring===2?"radical":"near";}
+// Phase 0: every non-center node is presented as an unsourced hypothesis, so the colour
+// key must not encode status — the legend and the detail pill have to agree.
+function colorKeyFor(n){return n.type==="center"?"accent":"hyp";}
 function colorFor(n){return PALETTE[colorKeyFor(n)];}
 function draw(g){
   const svg=$("svg");svg.innerHTML="";
@@ -251,7 +253,12 @@ function draw(g){
 
   others.forEach((n,i)=>{
     const ang=(-90+i*(360/others.length))*Math.PI/180;
-    const R=n.ring===2?short*0.40:short*0.26; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
+    // Layout radius only. `layout_orbit` is derived server-side from the node's position
+    // in the array (api._wire_graph: 1 + k%2), so the two bands alternate around the ring
+    // and carry no claim about evidence — the field it replaced, `ring`, was picked by the
+    // model in the same object as its evidence_ids, which made the outer band a visible
+    // list of the unsourced directions.
+    const R=n.layout_orbit===2?short*0.40:short*0.26; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
     const mx=(cx+n._x)/2, my=(cy+n._y)/2;
     const perp=(i%2?1:-1)*R*0.09;
     const ctrlX=mx+Math.cos(ang+Math.PI/2)*perp, ctrlY=my+Math.sin(ang+Math.PI/2)*perp;
@@ -264,7 +271,7 @@ function draw(g){
     const p=document.createElementNS(SVGNS,"path");
     p.setAttribute("d",`M${cx},${cy} Q${ctrlX},${ctrlY} ${n._x},${n._y}`);
     p.setAttribute("fill","none");p.setAttribute("stroke",`url(#${gid})`);
-    p.setAttribute("stroke-opacity",.5+n.confidence*.3);p.setAttribute("stroke-width",1.4+n.confidence*2.2);
+    p.setAttribute("stroke-opacity",0.65);p.setAttribute("stroke-width",2.2);
     p.setAttribute("stroke-linecap","round");
     svg.appendChild(p);
   });
@@ -282,7 +289,7 @@ function draw(g){
   others.forEach((n,i)=>{
     const g2=document.createElementNS(SVGNS,"g");g2.setAttribute("class","node");
     g2.style.animation=`drift ${3+((i%4))*0.5}s ease-in-out ${(i*0.22).toFixed(2)}s infinite`;
-    const r=Math.min(Math.max(short*0.045,24),40)+n.confidence*9;
+    const r=Math.min(Math.max(short*0.045,24),40);
     const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",r);
     c.setAttribute("fill",`url(#grad_${colorKeyFor(n)})`);c.setAttribute("stroke",shade(colorFor(n),-15));c.setAttribute("stroke-width","1.6");
     c.setAttribute("filter","url(#nodeGlow)");g2.appendChild(c);
@@ -291,25 +298,39 @@ function draw(g){
   });
 }
 function wrap(s,n){const w=s.split(" ");const out=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>n){out.push(c.trim());c=x;}else c+=" "+x;});if(c.trim())out.push(c.trim());return out.slice(0,3);}
-function band(c){return c>=0.66?"High":c>=0.4?"Medium":"Low";}
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
+const labeledMeta=(bold,plain)=>{const d=el("div","meta");d.appendChild(el("b",null,bold));d.appendChild(document.createTextNode(" "+plain));return d;};
+// Phase 0 provenance: an EvidenceCard carries only source_id, so the URL has to be joined
+// from GRAPH.sources (same join engines.py does). The offline seeded corpus invents
+// RFC-2606 example.* URLs — those are fixtures, not documents, and must not read as cites.
+const FIXTURE_HOST=/(^|\.)example\.(org|com|net)$/i;
+const sourceFor=c=>((GRAPH&&GRAPH.sources)||[]).find(s=>s.id===c.source_id)||null;
+const fixtureUrl=s=>{if(!s||!s.url)return null;try{return FIXTURE_HOST.test(new URL(s.url).hostname)?s.url:null;}catch(_){return null;}};
 function select(n,e){
   lastNode=n;
   const ev=(e.evidence_ids||[]).map(id=>GRAPH.evidence.find(x=>x.id===id)).filter(Boolean);
-  $("detail").innerHTML=`<div class="lbl">${n.label}</div>
-    <span class="pill" style="background:${colorFor(n)};color:#08101f">${n.status} · ${band(n.confidence)} (${n.confidence})</span>
-    <div class="bar"><i style="width:${Math.round(n.confidence*100)}%;background:${colorFor(n)}"></i></div>
-    <div class="meta"><b>Why it exists:</b> ${e.rationale}</div>
-    <div class="meta"><b>Why pursue:</b> ${e.why_pursue}</div>
-    <div class="meta"><b>Novelty:</b> ${n.novelty_class} · ring ${n.ring}</div>
-    ${e.conflict_flag?'<div class="meta" style="color:var(--review)"><b>⚠ Conflicting evidence</b> — sources disagree; needs review.</div>':''}
-    <h2>Evidence</h2>${ev.length?ev.map(c=>`<div class="meta">• <b>${c.claim_type}:</b> ${c.summary}</div>`).join(""):'<div class="meta">Reasoning-only — labeled hypothesis, not presented as fact.</div>'}
-    <button onclick="savePath()">Save path ▸</button>
-    <button class="ghost" onclick="doPursue('${n.id}')">Pursue ⟳</button>
-    <button class="ghost" onclick="doPrune('${n.id}')">Prune ✕</button>`;
+  const d=$("detail");d.replaceChildren();
+  d.appendChild(el("div","lbl",n.label));
+  // Phase 0: every direction is unsourced, so the pill says so verbatim — no status, band or score.
+  const pill=el("span","pill","hypothesis");pill.style.background=colorFor(n);pill.style.color="#08101f";d.appendChild(pill);
+  d.appendChild(el("div","meta",ev.length?`${ev.length} evidence card${ev.length===1?"":"s"}`:"no evidence — reasoning only"));
+  d.appendChild(labeledMeta("Why it exists:",e.rationale));
+  d.appendChild(labeledMeta("Why pursue:",e.why_pursue));
+  // The "Novelty: {novelty_class} · ring {ring}" row is gone. Both values were emitted by
+  // the model in the same object as evidence_ids, so the row printed sourcedness in words
+  // next to a direction Phase 0 presents as an unvalidated hypothesis.
+  if(e.conflict_flag){const w=labeledMeta("⚠ Conflicting evidence","— sources disagree; needs review.");w.style.color="var(--review)";d.appendChild(w);}
+  d.appendChild(el("h2",null,"Evidence"));
+  if(ev.length)ev.forEach(c=>{const m=el("div","meta","• ");m.appendChild(el("b",null,c.claim_type+":"));m.appendChild(document.createTextNode(" "+c.summary));d.appendChild(m);
+    const fu=fixtureUrl(sourceFor(c));if(fu)d.appendChild(labeledMeta("↳ seeded demo fixture —",`not a real source (${fu})`));});
+  else d.appendChild(el("div","meta","Reasoning-only — labeled hypothesis, not presented as fact."));
+  const bs=el("button",null,"Save path ▸");bs.onclick=()=>savePath();d.appendChild(bs);
+  const bu=el("button","ghost","Pursue ⟳");bu.onclick=()=>doPursue(n.id);d.appendChild(bu);
+  const bp=el("button","ghost","Prune ✕");bp.onclick=()=>doPrune(n.id);d.appendChild(bp);
 }
-function refreshGraph(g){GRAPH=g;GID=g.graph_id;draw(g);$("btnUndo").disabled=false;$("btnSave").disabled=false;}
+function refreshGraph(g){GRAPH=g;GID=g.id;draw(g);$("btnUndo").disabled=false;$("btnSave").disabled=false;}
 async function doPursue(nid){setStatus("pursuing…");refreshGraph(await api(`/sessions/${SID}/pursue/${nid}`,{method:"POST"}));setStatus("re-anchored on pursued direction");}
-async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));$("detail").innerHTML='<div class="empty">Pruned. Click another edge.</div>';setStatus("pruned");}
+async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));$("detail").replaceChildren(el("div","empty","Pruned. Click another node."));setStatus("pruned");}
 async function doUndo(){const r=await apiRaw(`/sessions/${SID}/undo`,{method:"POST"});if(r.status===409){setStatus("nothing to undo");return;}refreshGraph(await r.json());setStatus("undone");}
 async function downloadSnapshot(){const r=await apiRaw(`/sessions/${SID}/snapshot`);const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="radicalgraph-project.json";a.click();URL.revokeObjectURL(u);setStatus("project saved");}
 let SAVED=[];
@@ -349,7 +370,7 @@ async function doExport(approved,ack){
 }
 async function doCompare(){
   const r=await api("/compare",{method:"POST",body:JSON.stringify({path_ids:SAVED.map(s=>s.id)})});
-  const rows=r.rows.map(x=>`• ${x.labels.join(" / ")||"(empty)"}  — avg conf ${x.avg_confidence}, sourced ${x.sourced}, hypothesis ${x.hypothesis}`).join("\n");
+  const rows=r.rows.map(x=>`• ${x.labels.join(" / ")||"(empty)"}  — ${x.hypothesis} hypothesis, ${x.evidence_count} evidence`).join("\n");
   $("exportOut").style.display="block";$("exportOut").textContent="COMPARE\n"+rows;setStatus("compared "+SAVED.length+" paths");
 }
 </script>
