@@ -2,20 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RadicalGraph — Explore the radicals</title>
+<title>RadicalGraph — Next best prediction</title>
 <style>
   :root{--bg:#0b0e1a;--panel:#141a2e;--panel2:#1b2238;--line:#2a3252;--ink:#e8ecf7;
     --muted:#8b96b8;--accent:#6ea8fe;--near:#39d6c4;--mid:#f6c453;--radical:#ff6b9d;--hyp:#b98bff;--review:#ff9f43;}
   *{box-sizing:border-box}
   body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
-    background:radial-gradient(1200px 700px at 30% -10%,#16203f,var(--bg) 60%);color:var(--ink);height:100vh;overflow:hidden}
+    background:radial-gradient(1200px 700px at 30% -10%,#16203f,var(--bg) 60%);color:var(--ink);min-height:100vh}
   header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
   header h1{font-size:17px;margin:0}.tag{color:var(--radical);font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase}
-  .grid{display:grid;grid-template-columns:300px 1fr 320px;grid-template-rows:1fr 150px;height:calc(100vh - 50px)}
-  .left{grid-row:1/3;border-right:1px solid var(--line);padding:14px;overflow-y:auto}
-  .center{position:relative;overflow:hidden}
-  .right{grid-row:1/3;border-left:1px solid var(--line);padding:14px;overflow-y:auto}
-  .tray{grid-column:2;border-top:1px solid var(--line);padding:10px 14px;overflow:auto}
   h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:14px 0 7px}
   textarea,input{width:100%;background:var(--panel);border:1px solid var(--line);color:var(--ink);
     border-radius:9px;padding:9px;font-size:13px;font-family:inherit;outline:none}
@@ -27,25 +22,81 @@
   .kw{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
   .kw span{font-size:12px;background:#21305a;color:#bcd0ff;padding:3px 8px;border-radius:6px;font-weight:600}
   .intent{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px;font-size:13px;line-height:1.5}
-  svg{width:100%;height:100%}
-  .nodeLabel{font-size:10px;fill:var(--ink);pointer-events:none}
-  .centerLabel{font-size:11px;font-weight:700;fill:#fff;pointer-events:none}
-  .node{cursor:pointer}
   .empty{color:var(--muted);font-size:12px;line-height:1.6}
   .lbl{font-size:14px;font-weight:700;margin-bottom:4px}
   .meta{font-size:12px;color:var(--muted);margin:5px 0}.meta b{color:var(--ink)}
-  .pill{display:inline-block;font-size:10px;padding:2px 7px;border-radius:20px;font-weight:700}
-  .bar{height:6px;border-radius:4px;background:var(--panel2);margin:4px 0 8px;overflow:hidden}.bar i{display:block;height:100%}
-  .legend{position:absolute;bottom:8px;left:12px;font-size:10px;color:var(--muted);background:rgba(20,26,46,.7);border:1px solid var(--line);border-radius:7px;padding:6px 9px}
-  .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
   .trayitem{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:4px;font-size:12px}
   pre{white-space:pre-wrap;font-size:11px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:120px;overflow:auto}
   .examples span{font-size:11px;color:var(--muted);cursor:pointer;border:1px solid var(--line);border-radius:14px;padding:4px 9px;display:inline-block;margin:3px 3px 0 0}
   .examples span:hover{color:var(--ink);border-color:var(--accent)}
+  .grid{display:grid;grid-template-areas:"prompt map info" "prompt tray info";
+    grid-template-columns:260px minmax(0,1fr) 300px;grid-template-rows:minmax(480px,1fr) auto;
+    min-height:calc(100dvh - 50px)}
+  .left,.right{padding:16px;min-width:0;background:#10152a;overflow-wrap:anywhere}
+  .left{grid-area:prompt;border-right:1px solid var(--line)}
+  .right{grid-area:info;border-left:1px solid var(--line)}
+  .center{grid-area:map;display:flex;flex-direction:column;min-width:0;padding:16px;
+    background:radial-gradient(ellipse at center,#192847,transparent 72%)}
+  .tray{grid-area:tray;border-top:1px solid var(--line);padding:8px 14px;min-width:0}
+  .tray h2{margin:0;display:inline}
+  #trayitems{display:inline}
+  #map{position:relative;display:grid;grid-template-columns:1fr 30% 1fr;align-items:center;
+    flex:1;min-height:380px;gap:10px 0;max-width:1040px;width:100%;margin:auto}
+  #svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  #hub,.node{position:relative;border-radius:12px;line-height:1.3;overflow-wrap:anywhere}
+  #hub{grid-column:2;justify-self:center;width:78%;background:#182949;border:1px solid #5272ac;
+    text-align:center;padding:14px 6px;font-weight:650;font-size:15px;color:#ecf4ff}
+  .node{display:flex;align-items:center;gap:9px;font-size:14px;min-height:56px;
+    margin:0;text-align:left;background:#171f37;color:var(--ink);border:1px solid #364464;padding:10px}
+  .node b{color:var(--accent);font-variant-numeric:tabular-nums}
+  .node small{display:block;margin-top:3px;color:#b4c3de;font-size:12px;font-weight:400}
+  .node.review small{color:var(--review)}
+  #detail button{margin-right:6px}
+  #detail h2{color:#aabbda}
+  .node:hover,.node:focus-visible{border-color:var(--accent)}
+  .node[aria-pressed=true]{background:#17383e;border-color:var(--near);box-shadow:0 0 0 2px #39d6c418}
+  .node[aria-pressed=true] b{color:var(--near)}
+  .maphead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .maphead h2{margin:0 auto 0 0}
+  .maphead button{margin:0}
+  .maphead #edit{display:none}
+  .guide{color:#aebdde;font-size:13px;line-height:1.45;margin:8px 0}
+  #detail p{line-height:1.5;font-size:14px}
+  #detail .outcome{font-size:17px;font-weight:550}
+  #detail .basis{color:#b6c5e2;font-size:13px}
+  #detail .lbl{color:var(--near);font-size:15px}
+  #empty{margin:auto;text-align:center;max-width:340px;line-height:1.6;font-size:16px}
+  .grid:not(.ready) .tray,.grid:not(.ready) .maphead,.grid:not(.ready) #map,.grid:not(.ready) .guide,
+  .ready #empty{display:none}
+  @media(max-width:1199px){
+    .grid{grid-template-areas:"prompt map" "prompt tray";grid-template-columns:300px minmax(0,1fr)}
+    .grid:not(.ready) .right,.ready .left{display:none}
+    .grid.ready{grid-template-areas:"map info" "tray info";grid-template-columns:minmax(0,1fr) 284px}
+    .grid.ready.editing{grid-template-areas:"prompt map" "prompt tray";grid-template-columns:280px minmax(0,1fr)}
+    .editing .left,.maphead #edit{display:block}
+    .editing .right{display:none}
+  }
+  @media(max-width:859px){
+    .grid,.grid.ready,.grid.ready.editing{display:flex;flex-direction:column}
+    .center{padding:12px;flex:auto}
+    .right{border:0;border-top:1px solid var(--line)}
+    .editing .right{display:block}
+    .grid:not(.ready) .center{display:none}
+    header{flex-wrap:wrap}
+    .tag{display:none}
+  }
+  @media(max-width:560px){
+    #map{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+    #hub{grid-column:1/-1;width:100%;padding:10px}
+    #svg{display:none}
+    .node{padding:8px;gap:5px;font-size:14px;height:100%}
+    .maphead{gap:5px}
+    .maphead button{padding:9px}
+  }
 </style>
 </head>
 <body>
-<header><h1>RadicalGraph</h1><span class="tag">Explore the radicals</span>
+<header><h1>RadicalGraph</h1><span class="tag">Next best prediction</span>
   <span id="status" class="meta" style="margin-left:auto"></span></header>
 <div class="grid">
   <div class="left">
@@ -60,26 +111,26 @@
       <div id="clarify" class="meta"></div>
       <button onclick="approveExpand()">Approve &amp; expand graph ▸</button>
     </div>
-    <h2>Research controls</h2>
-    <div class="meta">Domain: AI security · Sources: seeded corpus (offline) · Depth: standard</div>
-    <h2>Exploration</h2>
-    <button class="ghost" id="btnUndo" onclick="doUndo()" disabled>↶ Undo</button>
-    <button class="ghost" id="btnSave" onclick="downloadSnapshot()" disabled>⬇ Save project (JSON)</button>
+    <p class="meta">Offline · Seeded examples and rules</p>
   </div>
-
   <div class="center">
-    <svg id="svg" viewBox="0 0 760 560" preserveAspectRatio="xMidYMid meet"></svg>
-    <div class="legend">
-      <div><span class="dot" style="background:var(--near)"></span>Adjacent (ring 1)</div>
-      <div><span class="dot" style="background:var(--radical)"></span>Radical (ring 2)</div>
-      <div><span class="dot" style="background:var(--hyp)"></span>Hypothesis (unsourced)</div>
-      <div><span class="dot" style="background:var(--review)"></span>Needs review (conflict/low-trust)</div>
+    <div id="empty">Enter a goal or situation to explore possible outcomes and how to test them.</div>
+    <div class="maphead">
+      <h2 id="ranking">Ranked hypotheses</h2>
+      <button class="ghost" id="edit" onclick="editPrompt()">Edit prompt</button>
+      <button class="ghost" id="btnUndo" onclick="doUndo()" disabled>↶ Undo</button>
+      <button class="ghost" id="btnSave" onclick="downloadSnapshot()" disabled>Save JSON</button>
     </div>
+    <div id="map">
+      <svg id="svg" aria-hidden="true"></svg>
+      <div id="hub"></div>
+    </div>
+    <p id="guide" class="guide"></p>
   </div>
 
   <div class="right">
-    <h2>Evidence &amp; rationale</h2>
-    <div id="detail"><div class="empty">Click any edge to inspect its rationale, confidence, evidence, and status. Use “Save path” then “Export brief”.</div></div>
+    <h2>Outcome to test</h2>
+    <div id="detail" aria-live="polite"><div class="empty">Select a candidate to see the rationale, evidence and test.</div></div>
   </div>
 
   <div class="tray">
@@ -110,68 +161,133 @@ function setStatus(s){$("status").textContent=s;}
 
 async function analyze(){
   const p=$("prompt").value.trim(); if(!p)return;
+  document.querySelector(".grid").classList.remove("ready","editing");
+  $("intentBox").style.display="none";
+  $("trayitems").replaceChildren();
+  $("exportOut").style.display="none";
+  $("detail").textContent="Approve your intent to see the first candidate.";
+  SAVED=[]; savedPath=null; lastNode=null;
+  for(const id of ["btnCompare","btnExport","btnUndo","btnSave"])$(id).disabled=true;
   setStatus("analyzing…");
   const s=await api("/sessions",{method:"POST",body:JSON.stringify({prompt:p})}); SID=s.session_id;
   const intent=await api(`/sessions/${SID}/anchor`,{method:"POST"});
   $("intentBox").style.display="block";
   $("intent").textContent=intent.summary;
-  $("kw").innerHTML=intent.keywords.map(k=>`<span>${k}</span>`).join("");
+  $("kw").replaceChildren(...intent.keywords.map(k=>{const tag=document.createElement("span");tag.textContent=k;return tag;}));
   $("clarify").textContent=intent.clarifying_question?("⚠ "+intent.clarifying_question):"";
-  setStatus("intent ready · confidence "+intent.confidence);
+  setStatus("Review intent");
 }
 async function approveExpand(){
   setStatus("expanding…");
   await api(`/sessions/${SID}/anchor`,{method:"PUT",body:JSON.stringify({approved_by_user:true})});
   GRAPH=await api(`/sessions/${SID}/expand`,{method:"POST"}); GID=GRAPH.graph_id;
-  draw(GRAPH); setStatus(`graph ready · ${GRAPH.nodes.length-1} possibilities`);
+  draw(GRAPH); $("btnSave").disabled=false; setStatus(`graph ready · ${GRAPH.nodes.length-1} possibilities`);
 }
-function colorFor(n){if(n.status==="needs_review")return"var(--review)";if(n.status==="hypothesis")return"var(--hyp)";return n.ring===2?"var(--radical)":"var(--near)";}
 function draw(g){
-  const svg=$("svg");svg.innerHTML="";const W=760,H=560,cx=W/2,cy=H/2;
-  const SVGNS="http://www.w3.org/2000/svg";
+  document.querySelector(".grid").classList.add("ready");
+  document.querySelector(".grid").classList.remove("editing");
+  $("edit").textContent="Edit prompt";
   const center=g.nodes.find(n=>n.type==="center");
-  const others=g.nodes.filter(n=>n.type!=="center");
-  const edgeByTarget={};g.edges.forEach(e=>edgeByTarget[e.target]=e);
-  others.forEach((n,i)=>{
-    const ang=(-90+i*(360/others.length))*Math.PI/180;
-    const R=n.ring===2?230:150; n._x=cx+Math.cos(ang)*R; n._y=cy+Math.sin(ang)*R;
-    const ln=document.createElementNS(SVGNS,"line");
-    ln.setAttribute("x1",cx);ln.setAttribute("y1",cy);ln.setAttribute("x2",n._x);ln.setAttribute("y2",n._y);
-    ln.setAttribute("stroke",colorFor(n));ln.setAttribute("stroke-opacity",".4");ln.setAttribute("stroke-width",1+n.confidence*2);
-    svg.appendChild(ln);
+  const nodes=g.nodes.filter(n=>n.type!=="center");
+  const edges=new Map(g.edges.map(e=>[e.target,e]));
+  const map=$("map");
+  map.replaceChildren($("svg"),$("hub"));
+  $("hub").textContent=center.label.replaceAll(" / "," · ");
+  lastNode=null;
+  const top=nodes[0]?.priority;
+  const tie=nodes.filter(n=>n.priority===top).length>1;
+  $("ranking").textContent=!nodes.length?"No candidates":top==null?"Exploration":top<=0?
+    "No clear match":tie?"Tied leads":"Ranked hypotheses";
+  $("guide").textContent=top==null?"Earlier backend • unranked ideas":
+    top<=0?"No clear prediction. Specify an outcome, constraint or domain. These are exploratory options.":
+    "Priority reflects context and supporting material. Equal ranks are tied. No probabilities are estimated.";
+  nodes.forEach((n,i)=>{
+    const button=document.createElement("button");
+    button.className="node";
+    button.setAttribute("aria-pressed","false");
+    const rank=document.createElement("b");
+    rank.textContent=n.priority==null?i+1:n.priority<=0?"–":1+nodes.findIndex(x=>x.priority===n.priority);
+    const title=document.createElement("span");
+    title.textContent=n.label;
+    const note=document.createElement("small");
+    note.textContent=n.status==="needs_review"?"Needs review":n.status==="sourced"?"With context":
+      n.priority===0?"Exploratory":"Hypothesis";
+    if(n.status==="needs_review")button.classList.add("review");
+    title.append(note);
+    button.append(rank,title);
+    button.onclick=()=>select(n,edges.get(n.id),button);
+    map.append(button);
   });
-  const cc=document.createElementNS(SVGNS,"circle");cc.setAttribute("cx",cx);cc.setAttribute("cy",cy);cc.setAttribute("r",54);
-  cc.setAttribute("fill","#21305a");cc.setAttribute("stroke","var(--accent)");cc.setAttribute("stroke-width","2");svg.appendChild(cc);
-  center.label.split(" / ").forEach((k,i,a)=>{const t=document.createElementNS(SVGNS,"text");
-    t.setAttribute("x",cx);t.setAttribute("y",cy-(a.length-1)*7+i*14+4);t.setAttribute("text-anchor","middle");t.setAttribute("class","centerLabel");t.textContent=k;svg.appendChild(t);});
-  others.forEach(n=>{
-    const g2=document.createElementNS(SVGNS,"g");g2.setAttribute("class","node");
-    const c=document.createElementNS(SVGNS,"circle");c.setAttribute("cx",n._x);c.setAttribute("cy",n._y);c.setAttribute("r",26+n.confidence*8);
-    c.setAttribute("fill",colorFor(n));c.setAttribute("fill-opacity",".18");c.setAttribute("stroke",colorFor(n));c.setAttribute("stroke-width","2");g2.appendChild(c);
-    wrap(n.label,12).forEach((ln,k,a)=>{const t=document.createElementNS(SVGNS,"text");t.setAttribute("x",n._x);t.setAttribute("y",n._y-(a.length-1)*6+k*11+3);t.setAttribute("text-anchor","middle");t.setAttribute("class","nodeLabel");t.textContent=ln;g2.appendChild(t);});
-    g2.onclick=()=>select(n,edgeByTarget[n.id]);svg.appendChild(g2);
+  if(nodes.length && (top==null || top>0)) select(nodes[0],edges.get(nodes[0].id),map.querySelector(".node"));
+  else if(nodes.length) $("detail").textContent="No lead to recommend. Add a specific goal or select an option to explore its assumptions.";
+  else $("detail").textContent="No remaining candidates. Undo to restore the previous graph.";
+  layout();
+}
+function layout(){
+  const map=$("map"),svg=$("svg"),hub=$("hub");
+  const buttons=[...map.querySelectorAll(".node")];
+  svg.replaceChildren();
+  const compact=matchMedia("(max-width:560px)").matches;
+  const rows=Math.max(1,Math.ceil(buttons.length/2));
+  hub.style.gridRow=compact?"1":"1 / span "+rows;
+  buttons.forEach((b,i)=>{
+    b.style.gridColumn=compact?"auto":i%2?3:1;
+    b.style.gridRow=compact?"auto":1+Math.floor(i/2);
+  });
+  if(compact||!buttons.length)return;
+  const x=hub.offsetLeft+hub.offsetWidth/2,y=hub.offsetTop+hub.offsetHeight/2;
+  buttons.forEach((b,i)=>{
+    const line=document.createElementNS("http://www.w3.org/2000/svg","line");
+    const active=b.getAttribute("aria-pressed")==="true";
+    for(const [key,value] of Object.entries({x1:x,y1:y,x2:b.offsetLeft+(i%2?0:b.offsetWidth),
+      y2:b.offsetTop+b.offsetHeight/2,stroke:active?"#39d6c4":"#425580","stroke-width":active?2:1.5}))
+      line.setAttribute(key,value);
+    svg.append(line);
   });
 }
-function wrap(s,n){const w=s.split(" ");const out=[];let c="";w.forEach(x=>{if((c+" "+x).trim().length>n){out.push(c.trim());c=x;}else c+=" "+x;});if(c.trim())out.push(c.trim());return out.slice(0,3);}
-function band(c){return c>=0.66?"High":c>=0.4?"Medium":"Low";}
-function select(n,e){
+new ResizeObserver(layout).observe($("map"));
+matchMedia("(max-width:560px)").addEventListener("change",layout);
+function editPrompt(){
+  const editing=document.querySelector(".grid").classList.toggle("editing");
+  $("edit").textContent=editing?"Close":"Edit prompt";
+  if(editing)$("prompt").focus();
+}
+function select(n,e,button){
   lastNode=n;
-  const ev=(e.evidence_ids||[]).map(id=>GRAPH.evidence.find(x=>x.id===id)).filter(Boolean);
-  $("detail").innerHTML=`<div class="lbl">${n.label}</div>
-    <span class="pill" style="background:${colorFor(n)};color:#08101f">${n.status} · ${band(n.confidence)} (${n.confidence})</span>
-    <div class="bar"><i style="width:${Math.round(n.confidence*100)}%;background:${colorFor(n)}"></i></div>
-    <div class="meta"><b>Why it exists:</b> ${e.rationale}</div>
-    <div class="meta"><b>Why pursue:</b> ${e.why_pursue}</div>
-    <div class="meta"><b>Novelty:</b> ${n.novelty_class} · ring ${n.ring}</div>
-    ${e.conflict_flag?'<div class="meta" style="color:var(--review)"><b>⚠ Conflicting evidence</b> — sources disagree; needs review.</div>':''}
-    <h2>Evidence</h2>${ev.length?ev.map(c=>`<div class="meta">• <b>${c.claim_type}:</b> ${c.summary}</div>`).join(""):'<div class="meta">Reasoning-only — labeled hypothesis, not presented as fact.</div>'}
-    <button onclick="savePath()">Save path ▸</button>
-    <button class="ghost" onclick="doPursue('${n.id}')">Pursue ⟳</button>
-    <button class="ghost" onclick="doPrune('${n.id}')">Prune ✕</button>`;
+  for(const b of $("map").querySelectorAll(".node"))b.setAttribute("aria-pressed",String(b===button));
+  const detail=$("detail");
+  detail.replaceChildren();
+  function add(tag,text,cls=""){
+    const el=document.createElement(tag);
+    el.className=cls;
+    el.textContent=text;
+    detail.append(el);
+    return el;
+  }
+  add("div",n.label,"lbl");
+  if(e.prediction)add("p",e.prediction,"outcome");
+  add("h2",n.priority>0?"Why this rank":"Why this option");
+  add("p",e.rationale);
+  const cards=GRAPH.evidence.filter(c=>e.evidence_ids.includes(c.id));
+  add("h2",n.status==="needs_review"?"Needs review":cards.length?"Supporting context":"Unverified hypothesis");
+  if(e.conflict_flag)add("p","Sources disagree. Resolve the conflict before relying on this idea.");
+  else if(n.status==="needs_review")add("p","Low-quality source. Verify independently.");
+  if(!cards.length)add("p","No supporting evidence matched. This is a testable idea only.","basis");
+  for(const c of cards){
+    const source=GRAPH.sources.find(s=>s.id===c.source_id);
+    const kind=source?.origin==="seeded"?"Seeded example":source?.title||"Source";
+    add("p",kind+" · "+c.summary,"basis");
+  }
+  if(cards.length)add("p","Context only. The predicted outcome has not been measured.","basis");
+  add("h2","How to test");
+  add("p",e.why_pursue);
+  for(const [label,action] of [["Save path",savePath],["Pursue",()=>doPursue(n.id)],["Prune",()=>doPrune(n.id)]])
+    add("button",label,label==="Save path"?"":"ghost").onclick=action;
+  layout();
 }
 function refreshGraph(g){GRAPH=g;GID=g.graph_id;draw(g);$("btnUndo").disabled=false;$("btnSave").disabled=false;}
 async function doPursue(nid){setStatus("pursuing…");refreshGraph(await api(`/sessions/${SID}/pursue/${nid}`,{method:"POST"}));setStatus("re-anchored on pursued direction");}
-async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));$("detail").innerHTML='<div class="empty">Pruned. Click another edge.</div>';setStatus("pruned");}
+async function doPrune(nid){setStatus("pruning…");refreshGraph(await api(`/sessions/${SID}/prune/${nid}`,{method:"POST"}));setStatus("pruned");}
 async function doUndo(){const r=await fetch(`/sessions/${SID}/undo`,{method:"POST"});if(r.status===409){setStatus("nothing to undo");return;}refreshGraph(await r.json());setStatus("undone");}
 async function downloadSnapshot(){const r=await fetch(`/sessions/${SID}/snapshot`);const blob=await r.blob();const u=URL.createObjectURL(blob);const a=document.createElement("a");a.href=u;a.download="radicalgraph-project.json";a.click();URL.revokeObjectURL(u);setStatus("project saved");}
 let SAVED=[];
@@ -211,7 +327,7 @@ async function doExport(approved,ack){
 }
 async function doCompare(){
   const r=await api("/compare",{method:"POST",body:JSON.stringify({path_ids:SAVED.map(s=>s.id)})});
-  const rows=r.rows.map(x=>`• ${x.labels.join(" / ")||"(empty)"}  — avg conf ${x.avg_confidence}, sourced ${x.sourced}, hypothesis ${x.hypothesis}`).join("\n");
+  const rows=r.rows.map(x=>`• ${x.labels.join(" / ")||"(empty)"}  — avg heuristic score ${x.avg_confidence}, sourced ${x.sourced}, hypothesis ${x.hypothesis}`).join("\n");
   $("exportOut").style.display="block";$("exportOut").textContent="COMPARE\n"+rows;setStatus("compared "+SAVED.length+" paths");
 }
 </script>

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from .models import (AnchoredIntent, EvidenceCard, ResearchSource, Graph, GraphNode,
                      GraphEdge, NodeType, NodeStatus, NoveltyClass, Relationship,
                      ArtifactType, ExportArtifact, SavedPath)
-from . import analysis
+from . import analysis, predictions
 
 LOW_QUALITY = 0.4   # below this, a sourced direction is flagged needs_review (FR-016)
 
@@ -52,7 +52,7 @@ class IntentEngine:
         summary = (f"Explore \"{prompt.strip()}\" by anchoring on its core: "
                    f"{', '.join(keywords)}.")
         ai = AnchoredIntent(session_id=session_id, summary=summary, keywords=keywords,
-                            assumptions=["User wants exploration, not a single answer."],
+                            assumptions=["Rank conditional outcomes for testing."],
                             ambiguities=([clarifying] if clarifying else []),
                             confidence=round(confidence, 2),
                             clarifying_question=clarifying)
@@ -70,40 +70,40 @@ class Candidate:
     why_pursue: str
     evidence_ids: list[str]
     plausibility: float
-
-
-_LENSES = [
-    ("Invert the core assumption", NoveltyClass.CONTRARIAN, 2, 0.6, None),
-    ("Borrow from biology / swarms", NoveltyClass.SURPRISING, 2, 0.55, None),
-    ("Remove the hardest constraint", NoveltyClass.SURPRISING, 2, 0.6, None),
-    ("Steal a mechanic from an adjacent industry", NoveltyClass.ADJACENT, 1, 0.7, None),
-    ("Project ten years forward", NoveltyClass.SPECULATIVE, 2, 0.5, None),
-    ("Turn the scarce resource into a market", NoveltyClass.SURPRISING, 2, 0.55, None),
-    ("Least-privilege identity first", NoveltyClass.ADJACENT, 1, 0.75, "least-privilege"),
-    ("Default-deny egress + metadata isolation", NoveltyClass.ADJACENT, 1, 0.78, "egress"),
-    ("Tamper-evident audit by design", NoveltyClass.ADJACENT, 1, 0.72, "audit"),
-    ("Treat retrieved content as untrusted", NoveltyClass.ADJACENT, 1, 0.8, "injection"),
-]
+    matches: tuple[str, ...] = ()
+    prediction: str = ""
+    follow_up: bool = False
 
 
 class PossibilityEngine:
-    def generate(self, intent: AnchoredIntent, evidence: list[EvidenceCard]) -> list[Candidate]:
-        topic = " ".join(intent.keywords[:2]) or "the problem"
-        ev_by_key: dict[str, list[str]] = {}
-        for e in evidence:
-            ev_by_key.setdefault(e.supports, []).append(e.id)
-        cands: list[Candidate] = []
-        for label, novelty, ring, plaus, key in _LENSES:
-            eids = ev_by_key.get(key, []) if key else []
-            cands.append(Candidate(
-                label=f"{label} for {topic}",
-                ring=ring, novelty_class=novelty,
-                rationale=f"Apply the lens '{label.lower()}' to {topic} to surface a "
-                          f"direction not implied by the prompt.",
-                why_pursue=("Grounded in retrieved sources." if eids
-                            else "Reasoning-only lead — validate before relying on it."),
-                evidence_ids=eids, plausibility=plaus))
-        return cands
+    def generate(self, intent: AnchoredIntent, evidence: list[EvidenceCard],
+                 context="", focus="") -> list[Candidate]:
+        words = _tokens(context or " ".join(intent.keywords))
+        rules = predictions.choose_rules(words)
+        next_test = next((r.follow_up for r in rules if r.title == focus), None)
+        candidates = []
+        for rule in rules:
+            if rule.title == focus:
+                continue
+            terms = words.intersection(rule.terms.split())
+            if rule.topic == "least-privilege" and {"cloud", "agents"} <= words:
+                terms.add("cloud")
+            matches = tuple(sorted(terms))
+            ids = [e.id for e in evidence if rule.topic and e.supports == rule.topic
+                   and matches]
+            direct = bool(matches)
+            basis = ("Matched " + ", ".join(matches) + "." if direct else
+                     "Exploratory alternative. No direct keyword match.")
+            follow_up = next_test == rule.title
+            if follow_up:
+                basis = f"Related check after “{focus}”. " + basis
+            candidates.append(Candidate(
+                label=rule.title, ring=1 if direct else 2,
+                novelty_class=NoveltyClass.ADJACENT if direct else NoveltyClass.SPECULATIVE,
+                rationale=basis, why_pursue=rule.check, evidence_ids=ids,
+                plausibility=min(1., len(matches) / 3), matches=matches,
+                prediction=rule.outcome, follow_up=follow_up))
+        return candidates
 
 
 # ---------------- DistinctnessNoveltyScorer ----------------
@@ -137,7 +137,7 @@ class GraphSynthesizer:
         scorer = DistinctnessNoveltyScorer()
         # Phase 3: contradiction detection (FR-017) + source-quality lookup (FR-016).
         conflict_ids = {i for pair in analysis.detect_conflicts(evidence) for i in pair}
-        src_quality = {s.id: (s.quality_score or 0.0) for s in g.sources}
+        src_quality = {s.id: (s.quality_score or 0.0) for s in g.sources if not s.injection_flag}
         ev_by_id = {e.id: e for e in evidence}
         for c in candidates:
             conf = scorer.confidence(c, evidence)
@@ -152,21 +152,39 @@ class GraphSynthesizer:
                 status = NodeStatus.NEEDS_REVIEW       # FR-016 human-review state
             else:
                 status = NodeStatus.SOURCED
+            # Rank support separately from legacy confidence. Count each source
+            # once, cap support and keep unreviewed claims below clean matches.
+            refs = {ev_by_id[i].source_id for i in c.evidence_ids if i in ev_by_id}
+            needs_review = status == NodeStatus.NEEDS_REVIEW
+            support = min(2, len(refs))
+            fit = 2 * min(3, len(c.matches))
+            continuity = 4 if c.follow_up else 0
+            priority = -1 if needs_review else fit + support + continuity
+            reason = c.rationale
+            if needs_review:
+                reason += " Excluded from the lead because its sources need review."
+            elif priority:
+                reason += f" Priority points: {fit} for terms, {support} for context"
+                reason += ", 4 for follow-up." if continuity else "."
             node = GraphNode(
                 label=c.label, ring=c.ring, novelty_class=c.novelty_class,
                 confidence=conf,
                 type=(NodeType.HYPOTHESIS if not sourced else
                       NodeType.ADJACENT if c.ring == 1 else NodeType.UNKNOWN),
-                status=status)
+                status=status, priority=priority)
             g.nodes.append(node)
             edge = GraphEdge(
                 source=center.id, target=node.id, relationship=Relationship.EXPANDS,
-                rationale=c.rationale, why_pursue=c.why_pursue, confidence=conf,
+                prediction=c.prediction, rationale=reason,
+                why_pursue=c.why_pursue, confidence=conf,
                 evidence_ids=c.evidence_ids, conflict_flag=in_conflict)
             assert edge.rationale and edge.why_pursue and edge.confidence is not None
             assert edge.evidence_ids or node.status == NodeStatus.HYPOTHESIS, \
                 "Edge has no evidence and target is not a hypothesis (Art. II)"
             g.edges.append(edge)
+        g.nodes[1:] = sorted(g.nodes[1:], key=lambda n: -n.priority)
+        by_target = {e.target: e for e in g.edges}
+        g.edges = [by_target[n.id] for n in g.nodes[1:]]
         return g
 
 
@@ -212,11 +230,10 @@ class ExportService:
             "original_prompt": intent.summary,
             "anchored_intent": intent.keywords,
             "selected_path": [s.node.label for s in sel],
-            "evidence_summary": [c.summary for c in graph.evidence],
+            "evidence_summary": [c.summary for s in sel for c in s.evidence],
             "open_questions": open_qs,
             "risks_unknowns": risks,
-            "recommended_next_step": "Pursue the highest-confidence sourced direction; "
-                                     "validate hypotheses before relying on them.",
+            "recommended_next_step": sel[0].edge.why_pursue if sel and sel[0].edge else "Choose a test.",
             "source_urls": sorted(set(source_urls)),
             "confidence_labels": confidence_labels,
         }
@@ -244,6 +261,7 @@ class ExportService:
     def _header(self, intent: AnchoredIntent, title: str) -> list[str]:
         return [f"# {title}", "",
                 f"*Anchored intent:* {intent.summary}",
+                "_Hypotheses only. Scores are heuristics, not probabilities. Seeded examples are illustrative._",
                 f"*Keywords:* {', '.join(intent.keywords)}", ""]
 
     def _research_brief(self, intent, sel, contract):
@@ -251,7 +269,8 @@ class ExportService:
         for s in sel:
             L.append(f"### {s.node.label}  _[{s.node.status.value}, {_band(s.node.confidence)}]_")
             if s.edge:
-                L += [f"- **Why it exists:** {s.edge.rationale}",
+                L += [f"- **Hypothesis:** {s.edge.prediction}",
+                      f"- **Why it exists:** {s.edge.rationale}",
                       f"- **Why pursue:** {s.edge.why_pursue}"]
             L += self._evidence_lines(s) + [""]
         return "\n".join(L + self._tail(contract))
@@ -291,8 +310,8 @@ class ExportService:
         L = self._header(intent, "Experiment Plan (draft)")
         for i, s in enumerate(sel, 1):
             L += [f"## Experiment {i}: {s.node.label}",
-                  f"- **Hypothesis:** {s.edge.why_pursue if s.edge else s.node.label}",
-                  "- **Method:** smallest test that could falsify it.",
+                  f"- **Hypothesis:** {s.edge.prediction if s.edge else s.node.label}",
+                  f"- **Method:** {s.edge.why_pursue if s.edge else s.node.label}",
                   "- **Metric:** signal that the direction is worth pursuing.",
                   f"- **Status of basis:** {s.node.status.value}", ""]
         return "\n".join(L + self._tail(contract))
@@ -332,7 +351,7 @@ class ExportService:
     def _gather(self, graph: Graph, path: SavedPath) -> list[_Selected]:
         nodes = {n.id: n for n in graph.nodes}
         ev = {e.id: e for e in graph.evidence}
-        src_url = {s.id: s.url for s in graph.sources}
+        src_url = {s.id: s.url for s in graph.sources if s.origin != "seeded"}
         edges = {e.target: e for e in graph.edges}
         out: list[_Selected] = []
         for nid in path.node_sequence:
