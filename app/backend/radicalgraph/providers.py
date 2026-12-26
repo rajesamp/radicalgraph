@@ -14,6 +14,7 @@ instruction context (threat-model T1).
 from __future__ import annotations
 from .models import ResearchSource, EvidenceCard, ClaimType
 from . import safety, analysis
+import re
 
 _CORPUS: dict[str, list[tuple]] = {
     "identity": [("Workload identity federation for agents", "https://example.org/workload-identity",
@@ -44,15 +45,15 @@ class OfflineResearchProvider:
     name = "offline-seeded-corpus"
 
     def retrieve(self, query: str) -> list[ResearchSource]:
-        q = query.lower()
+        q = set(re.findall(r"[a-z0-9]+", query.lower()))
         out: list[ResearchSource] = []
         self._evidence: list[EvidenceCard] = []
         for key, items in _CORPUS.items():
-            if key in q or any(tok in q for tok in key.split("-")):
+            if all(tok in q for tok in key.split("-")):
                 for title, url, summary, ctype, quality in items:
                     scan = safety.scan(summary)
                     allowed, score, _reason = analysis.score_source(url)
-                    src = ResearchSource(title=title, url=url, origin="web",
+                    src = ResearchSource(title=title, url=url, origin="seeded",
                                          quality_score=score,
                                          injection_flag=scan["flagged"] or not allowed)
                     out.append(src)

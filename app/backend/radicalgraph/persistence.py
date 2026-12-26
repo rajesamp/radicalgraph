@@ -44,13 +44,13 @@ def restore(snap: dict) -> tuple[AnchoredIntent, Graph, list[SavedPath]]:
                              id=n["id"], novelty_class=(NoveltyClass(n["novelty_class"])
                              if n.get("novelty_class") else None),
                              confidence=n.get("confidence", 0.0),
-                             status=NodeStatus(n["status"])) for n in g["nodes"]]
+                             priority=n.get("priority", 0), status=NodeStatus(n["status"])) for n in g["nodes"]]
     graph.edges = [GraphEdge(source=e["source"], target=e["target"],
                              relationship=Relationship(e["relationship"]),
                              rationale=e["rationale"], why_pursue=e["why_pursue"],
                              confidence=e["confidence"], id=e["id"],
                              evidence_ids=e.get("evidence_ids", []),
-                             conflict_flag=e.get("conflict_flag", False))
+                             prediction=e.get("prediction", ""), conflict_flag=e.get("conflict_flag", False))
                    for e in g["edges"]]
     graph.evidence = [EvidenceCard(source_id=c["source_id"], summary=c["summary"],
                                    claim_type=ClaimType(c["claim_type"]), id=c["id"],

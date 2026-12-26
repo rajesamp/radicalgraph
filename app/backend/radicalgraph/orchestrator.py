@@ -125,11 +125,15 @@ class Orchestrator:
 
     # --- Iterate ---
     def _build(self, session_id: str, ai: AnchoredIntent, *, parent_graph_id=None,
-               include_workspace=False) -> Graph:
+               include_workspace=False, focus="") -> Graph:
         s = self.store.sessions[session_id]
         # FR-034: research query is built from the anchored intent only — private
         # workspace notes are NOT included unless the user explicitly opts in.
-        query = " ".join(ai.keywords)
+        approved = self.store.intents[session_id]
+        context = " ".join(approved.keywords) if approved.edited_by_user else s.raw_prompt
+        query = " ".join(approved.keywords)
+        if type(self.research) is OfflineResearchProvider:
+            query = context
         if include_workspace and s.workspace_notes:
             query += " " + " ".join(s.workspace_notes)
         req = broker.ToolCallRequest(tool="web.fetch", args={"q": query},
@@ -150,8 +154,10 @@ class Orchestrator:
                     actor="system", user_action="research_content_excluded",
                     data_source_refs=flagged,
                     policy_verdict=f"injection_or_denied:{len(flagged)} excluded")
-        candidates = self.scorer.score(self.possibility_engine.generate(ai, evidence))
+        candidates = self.scorer.score(self.possibility_engine.generate(ai, evidence, context, focus))
         g = self.synth.synthesize(session_id, ai, candidates, evidence, sources)
+        if focus:
+            g.nodes[0].label = focus
         g.parent_graph_id = parent_graph_id
         self.store.add_graph(g)
         self.store.set_current(session_id, g.id)
@@ -179,7 +185,7 @@ class Orchestrator:
         self.store.push_history(session_id)                  # enable undo
         sub = self.intent_engine.infer(session_id, node.label)
         sub.approved_by_user = True                          # user already chose to pursue
-        new_g = self._build(session_id, sub, parent_graph_id=g.id)
+        new_g = self._build(session_id, sub, parent_graph_id=g.id, focus=node.label)
         self.store.audit.record(actor="user", user_action="pursue",
                                 policy_verdict=f"from={node.label[:40]}")
         return new_g

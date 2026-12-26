@@ -7,19 +7,44 @@ gates, US4), **Phase 3** (research quality & safety hardening), and **Phase 4** 
 exploration + persistence + projects + privacy). **No external keys or network required**:
 it ships offline providers; a live provider drops into the same interface.
 
+## Ranked hypotheses
+
+The FastAPI frontend ranks conditional outcomes for testing. The separate
+repository-root static demo retains its original behavior.
+
+- The offline engine matches the approved prompt against the security or general
+  rules in `predictions.py`. Edited keywords replace the original prompt for
+  matching. Each rule supplies a conditional outcome and a proposed check.
+- Priority adds two points per distinct matching term (up to six), one per
+  distinct supporting source ID (up to two), and four for the related test on
+  Pursue. Conflicts or low-quality support put an option under review at −1.
+  Positive ties share a rank. With no positive score the UI declines to pick a lead.
+- Priority is separate from the legacy confidence field. Neither is a calibrated
+  probability. The seeded cards are illustrative context with placeholder URLs.
+  They do not establish that an outcome will occur. Keyword matching can miss
+  negation, synonyms and constraints. Unmatched alternatives remain exploratory.
+- The graph uses HTML controls and SVG connectors. Below 1200 CSS pixels the
+  prompt collapses after expansion. At 560 pixels and below the cards form a
+  compact two-column list without connectors.
+
 ## Run
 
+From `app/backend` with the web requirements already available in your Python environment:
+
 ```bash
-cd app/backend
-python3 run_tests.py          # 19 tests, stdlib only — no install needed
-# optional web app (needs pip):
-pip install -r requirements.txt
-uvicorn radicalgraph.api:app --port 8000      # then open http://localhost:8000
+python3 -B run_tests.py
+python3 -B -m uvicorn radicalgraph.api:app --host 127.0.0.1 --port 8001
 ```
 
-The browser UI (`app/frontend/index.html`) is served at `/`: left = prompt + intent
-approval, center = the concept graph, right = evidence/rationale, bottom tray = saved paths
-+ export. The pure-Python core runs without the web layer (see `run_tests.py`).
+Open http://127.0.0.1:8001/. For the optional macOS layout smoke test, use a
+disposable server on that port. The test creates synthetic in-memory sessions.
+From the repository root with the macOS command line tools installed:
+
+```bash
+build_dir=$(mktemp -d)
+clang -fobjc-arc -framework Cocoa -framework WebKit app/frontend/tests/layout.m -o "$build_dir/layout"
+"$build_dir/layout"
+```
 
 ## What works (MVP)
 
@@ -27,8 +52,8 @@ approval, center = the concept graph, right = evidence/rationale, bottom tray = 
 2. **Analyze** → anchored intent: one-line summary + 3–7 keywords + assumptions/ambiguities;
    thin prompts get a clarifying question instead of a fabricated answer.
 3. **Approval gate** → expansion is blocked until the user approves the intent (Art. I).
-4. **Iterate** → ≥8 distinct researched possibilities, first/second ring, each with rationale,
-   "why pursue", confidence (blended formula), and either evidence (from the seeded corpus) or
+4. **Iterate** → ≥8 distinct researched possibilities, direct and exploratory matches, each with rationale,
+   "why pursue", priority, a suggested test, and either evidence (from the seeded corpus) or
    an explicit **hypothesis** label — never unsourced-as-fact.
 5. **Refine** → save a path, export a Markdown **research brief** with the full output contract
    (prompt, intent, path, evidence, open questions, risks, next step, source URLs, confidence).
@@ -124,14 +149,8 @@ app/
 | T036 Markdown brief (FR-025/26) | engines.ExportService |
 | T054/T056 audit + tool broker (Art. VIII/X) | audit.py, broker.py |
 
-## Test summary
+## Tests
 
-`38 passed, 0 failed` — Phase 1 (US1–US3, Art. II edge invariant, SC-002 ≥8 distinct, broker
-matrix, audit-tamper) + Phase 2 (`test_exports.py`) + Phase 3 (`test_safety.py`: injection/
-concealment scan, allow-list scoring, claim classification, contradiction → needs-review,
-live-provider injection exclusion, orchestrator-with-live-provider). Run `python3 run_tests.py`.
-
-## Not yet (next phases)
-
-Pursue/prune/re-anchor + persistence + projects + auth + version history (Phase 4);
-supply-chain CI gates, least-priv deploy, WORM backing, SLSA/cosign admission (Phase 5).
+The standard-library runner includes the ranking suite. With pytest installed,
+`python3 -B -m pytest -q -p no:cacheprovider` runs the same backend tests.
+The WebKit harness independently exercises the served UI at seven viewport sizes.

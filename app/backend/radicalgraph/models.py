@@ -130,6 +130,7 @@ class GraphNode:
     novelty_class: Optional[NoveltyClass] = None
     confidence: float = 0.0
     status: NodeStatus = NodeStatus.NEEDS_REVIEW
+    priority: int = 0
 
 
 @dataclass
@@ -143,6 +144,7 @@ class GraphEdge:
     id: str = field(default_factory=new_id)
     evidence_ids: list[str] = field(default_factory=list)
     conflict_flag: bool = False
+    prediction: str = ""
 
 
 @dataclass
